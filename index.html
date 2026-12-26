@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>photoPic · 宝宝纪念照</title>
+<link rel="stylesheet" href="style.css">
+<header><b><svg viewBox="0 0 40 40"><path fill="#fa7458" d="M20 8C28-7 45 9 32 19C49 27 31 45 21 32C12 48-5 31 8 21C-7 13 9-5 20 8"/><circle cx="20" cy="20" r="6" fill="#fff4d9"/></svg>photoPic</b><button id="privacy"><i data-i="shield"></i>仅本地处理</button></header>
+<main>
+<section>
+<div id="frame">
+<canvas id="before"></canvas><div id="mask"><canvas id="after"></canvas></div>
+<div id="split"><span>‹ ›</span></div>
+<small>原图</small><small>精修</small>
+<input type="range" aria-label="滑动查看原图和精修" id="slider" value="46">
+</div>
+<div class="row caption"><span id="count">AI 生成样片</span><button id="zoom">放大查看</button><button id="reset"><i data-i="reset"></i>还原</button></div>
+<div id="hint">滑动对比 · 长按看原图 · 双指缩放</div><div id="thumbs"></div>
+</section>
+<article>
+<div class="tag">BABY PORTRAIT <em>✦</em></div>
+<h1>宝宝照片精修</h1>
+<p>让光线更柔和，留住宝宝真实的模样。</p>
+<input id="files" hidden type="file" accept="image/*" multiple>
+<button class="primary" id="upload"><i data-i="add"></i>导入照片</button>
+<button class="guide" id="tips">还没拍？查看拍摄指南 ›</button>
+<div class="report"><strong id="scene"></strong><span id="diagnosis" aria-live="polite"></span><div id="warning"></div></div>
+<div class="row"><strong>精修风格</strong><button id="auto"><i data-i="magic"></i>一键精修</button></div>
+<div class="styles looks"><button id="true"><img alt="">真实还原</button><button class="selected" id="natural"><img alt="">清透自然</button><button id="cream"><img alt="">奶油柔光</button><button id="warm"><img alt="">暖阳纪念</button></div>
+<div class="row"><label for="power">精修强度</label><output id="amount"></output></div>
+<input type="range" id="power" value="75">
+<div class="actions"><button id="save"><i data-i="save"></i>原图尺寸保存</button><button id="poster"><i data-i="pic"></i>成长纪念海报</button></div>
+<div id="size"></div><button hidden id="clear">清除本次照片</button>
+</article>
+</main>
+<dialog id="modal"><button class="close" aria-label="关闭">×</button><h2 id="title"></h2>
+<div id="info"></div>
+<div id="form" hidden>
+<canvas id="card" width="1440" height="1920"></canvas>
+<div class="styles"><select id="age" aria-label="成长节点"><option>百天</option><option>半岁</option></select><select aria-label="版式" id="layout"><option>奶油花笺</option><option>青绿画框</option></select></div>
+<input placeholder="宝宝昵称（选填）" id="nickname" maxlength="10"><input placeholder="纪念日期（选填）" id="date" maxlength="16">
+<input placeholder="写一句寄语（选填）" id="message" maxlength="32">
+<button class="primary" id="export">保存纪念海报</button></div>
+</dialog>
+<div role="status" id="notice"></div>
+<script src="engine.js"></script><script src="app.js"></script></html>
