@@ -91,3 +91,24 @@ button:disabled{opacity:.6}
 .looks button{font-size:12px}
 #power{margin:6px 0}
 }
+.portrait{margin:14px 0 18px;border-bottom:1px solid var(--line);padding-bottom:14px}
+#faceStatus,#faceNote,#help{color:#786960;font-size:13px}
+.options{display:flex;justify-content:space-between;gap:4px;margin:9px 0}
+.options label{display:flex;align-items:center;gap:5px;min-height:40px;font-size:14px}
+.options input{margin:0;width:18px;height:18px;accent-color:var(--accent)}
+.options label:has(:disabled){color:#928b85}
+.exportRow{margin-bottom:10px}
+#share,#download{color:#b33e29;padding:12px}
+#proof{display:block;max-width:100%;max-height:44dvh;margin:auto;border-radius:12px}
+#send{text-align:center}
+#download{display:block}
+#fileInfo{margin:12px 0}
+@media(max-width:370px){.options label{font-size:12px;gap:3px}}
+#editing{display:flex;justify-content:center;gap:20px;margin-bottom:8px}
+#editing button{font-size:14px;padding:8px 4px;color:#785e52}
+#editing #detail{background:#ffeadf;border-radius:18px;padding:8px 16px;color:#ad412a}
+#compareCrop{display:flex;gap:8px;text-align:center}
+#compareCrop div{min-width:0}
+#compareCrop canvas{display:block;width:100%;border-radius:12px}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.options label{font-size:14px;min-height:42px}

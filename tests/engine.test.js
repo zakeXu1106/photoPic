@@ -39,3 +39,48 @@ test('detect soft gradient and noisy gray field',()=>{
   assert.ok(noisy.plan.noisy)
   assert.ok(noisy.data[103*4]-noisy.data[102*4]<12)
 })
+
+const {measureFaces}=require('../engine')
+function portrait(width=100,height=100){
+  const data=new Uint8ClampedArray(width*height*4)
+  for(let i=0;i<data.length;i+=4){
+    const x=i/4%width/width
+    data.set(x<.4?[86,64,50,255]:[212,183,146,255],i)
+  }
+  const image={width,height,data}
+  const boxes=[.22,.78].map(xCenter=>({xCenter,yCenter:.5,width:.25,height:.3}))
+  const faces=measureFaces(image,boxes)
+  const mask={w:3,h:3,alpha:Uint8Array.from([0,0,0,255,255,255,0,0,0])}
+  return {image,options:{plan:{...diagnose(image),faces,mask},style:'warm',power:75}}
+}
+test('only the shadowed face gets additional light',()=>{
+  const {image,options}=portrait()
+  assert.ok(options.plan.faces[0].lift>0)
+  assert.equal(options.plan.faces[1].lift,0)
+  const lit=enhance(structuredClone(image),options).data
+  const plain=enhance(image,{...options,fill:false}).data
+  assert.ok(lit[5022*4]>plain[5022*4])
+  assert.equal(lit[5078*4],plain[5078*4])
+})
+test('protect preserves original facial chroma; background ignores both faces',()=>{
+  const {image,options}=portrait()
+  const protectedPixels=enhance(structuredClone(image),options).data
+  const tinted=enhance(structuredClone(image),{...options,protect:false}).data
+  const cleaned=enhance(image,{...options,clean:true}).data
+  const reds=(d,i)=>d[i]-d[i+2]
+  const i=5078*4
+  assert.ok(Math.abs(reds(protectedPixels,i)-66)<Math.abs(reds(tinted,i)-66))
+  for(const x of [22,78]){
+    const pos=(5000+x)*4
+    assert.deepEqual(cleaned.slice(pos,pos+4),protectedPixels.slice(pos,pos+4))
+  }
+  assert.ok(reds(cleaned,0)<reds(protectedPixels,0))
+})
+test('normalized face and mask coordinates agree across export strip boundaries',()=>{
+  const {image,options}=portrait(100,512)
+  options.clean=true
+  const ref=enhance(structuredClone(image),options).data
+  const tile={width:100,height:258,data:image.data.slice(127*400,385*400)}
+  const result=enhance(tile,{...options,originY:127,fullHeight:512})
+  assert.deepEqual(result.data.slice(400,-400),ref.slice(128*400,384*400))
+})

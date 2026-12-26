@@ -62,11 +62,48 @@ function diagnose({data, width, height}) {
   return {scene,actions,warning,gains,exposure,shadows,highlights,contrast,noisy,soft,mid}
 }
 
+// Sample the inner ellipse of each face. Exposure is relative to the scene,
+// never a fixed "ideal" skin tone. Limit adjustments for naturally dark skin.
+function measureFaces({width,height,data},boxes){
+  const faces=[]
+  let average=0
+  for(let i=0;i<data.length;i+=4)average+=luma(data,i)
+  average/=width*height
+  for(const {xCenter:x,yCenter:y,width:w,height:h} of boxes){
+    if(!(x>0&&x<1&&y>0&&y<1&&w>0&&h>0))continue
+    const values=[]
+    for(let j=0;j<height;j++)for(let k=0;k<width;k++){
+      if(((k/width-x)/w)**2+((j/height-y)/h)**2<.11)
+        values.push(luma(data,(j*width+k)*4))
+    }
+    if(values.length<50)continue
+    values.sort((a,b)=>a-b)
+    const median=values[Math.floor(values.length/2)]
+    const lift=clamp((average-median-12)*.34,0,26)*clamp((180-median)/60,0,1)
+    faces.push({x,y,w,h,lift:Math.round(lift)})
+  }
+  return faces
+}
+
+// Bilinear interpolation keeps the low-resolution matte continuous across
+// export strips. Only confident background pixels receive the full effect.
+function backgroundWeight(mask,x,y){
+  const {w,h,alpha}=mask
+  const u=clamp(x*w-.5,0,w-1), v=clamp(y*h-.5,0,h-1)
+  const col=Math.floor(u), row=Math.floor(v), i=row*w+col
+  const right=col<w-1?1:0, down=row<h-1?w:0
+  const a=alpha[i]+(alpha[i+right]-alpha[i])*(u-col)
+  const b=alpha[i+down]+(alpha[i+down+right]-alpha[i+down])*(u-col)
+  const t=clamp((145-(a+(b-a)*(v-row)))/125,0,1)
+  return t*t*(3-2*t)
+}
+
 // Shared luminance curve preserves RGB differences. Taper at black/white.
-function enhance(image,{plan,style,power}) {
+function enhance(image,{plan,style,power,protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
   if(!power)return image
   const {data,width}=image
   const {exposure,shadows,highlights,contrast,gains,mid,noisy,soft}=plan
+  const {faces=[],mask,softened}=plan
   const strength=power/75
   const cream=style==='cream', warm=style==='warm'
   const tint=warm?[8,1,-9]:cream?[4,1,-3]:[0,0,0]
@@ -84,6 +121,26 @@ function enhance(image,{plan,style,power}) {
   const stride=width*4
   for(let i=0;i<src.length;i+=4) {
     const y=luma(src,i)
+    let face=0, light=0, background=0, blend=0, sample=0
+    if(faces.length){
+      const u=((i/4)%width+originX+.5)/fullWidth
+      const v=(Math.floor(i/stride)+originY+.5)/fullHeight
+      for(const f of faces){
+        const d=((u-f.x)/f.w)**2+((v-f.y)/f.h)**2
+        const t=clamp((.63-d)/.47,0,1)
+        const weight=t*t*(3-2*t)
+        face=Math.max(face,weight)
+        light=Math.max(light,weight*f.lift)
+      }
+      if((clean||blur)&&mask)background=(1-face)*backgroundWeight(mask,u,v)
+      if(blur&&softened&&background){
+        sample=4*(Math.floor(v*softened.height)*softened.width+Math.floor(u*softened.width))
+        blend=background*.72*softened.data[sample+3]/255
+      }
+    }
+    const skin=protect?face:0
+    const neutral=(curve[y*3]+curve[y*3+1]+curve[y*3+2])/3
+    const local=fill?light*4*y*(255-y)/65025:0
     const interior=src!==data && i>=stride && i<src.length-stride && i%stride && i%stride<stride-4
     for(let c=0;c<3;c++) {
       const j=i+c, x=src[j]
@@ -94,10 +151,15 @@ function enhance(image,{plan,style,power}) {
         if(noisy && Math.abs(residual)<20) detail=-.42*residual
         else if(soft)detail=clamp(.28*residual,-4,4)
       }
-      const delta=curve[y*3+c]+strength*detail
+      // Preserve facial chroma and fine detail, even under warm presets.
+      const tone=curve[y*3+c]
+      const guarded=tone+.88*skin*(neutral-tone)
+      const smooth=blend?blend*(softened.data[sample+c]-x):0
+      const quiet=clean?background*(.32*(y-x)+.12*(mid-y)):0
+      const delta=guarded+strength*(detail*(1-.9*skin)+local+quiet*(1-blend)+smooth)
       data[j]=x+delta*Math.min(1,(delta>0?255-x:x)/48)
     }
   }
   return image
 }
-if(typeof module!=='undefined')module.exports={diagnose,enhance}
+if(typeof module!=='undefined')module.exports={diagnose,enhance,measureFaces}

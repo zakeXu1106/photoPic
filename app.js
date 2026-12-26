@@ -97,7 +97,31 @@ function bitmap(image,limit){
   return c
 }
 const styles=['true','natural','cream','warm']
-function settings({power,plan,style}){return {power,plan,style}}
+function settings({power,plan,style,protect,fill,clean,blur}){
+  // Avoid copying the entire blurred layer for every worker tile by default.
+  const {mask,softened,...tone}=plan
+  if(clean||blur)tone.mask=mask
+  if(blur)tone.softened=softened
+  return {power,plan:tone,style,protect,fill,clean,blur}
+}
+const controls=['protect','fill','clean','blur']
+function updatePortrait(){
+  $('save').disabled=$('share').disabled=$('detail').disabled=!active.scanned || active.pending
+  if(!active.scanned){
+    $('faceStatus').textContent='本地分析中…'
+    $('faceNote').textContent='已显示基础精修，人像分析完成后可导出'
+    for(const id of controls){$(id).disabled=true;$(id).checked=false}
+    return
+  }
+  const {faces=[],mask}=active.plan
+  $('faceStatus').textContent=active.failed?'使用基础精修':faces.length?'检测到 '+faces.length+' 张脸':'未检测到清晰正脸'
+  for(const id of controls){
+    $(id).disabled=!faces.length || ((id==='clean'||id==='blur')&&!mask) || (id==='fill'&&!faces.some(f=>f.lift))
+    $(id).checked=!$(id).disabled && active[id] && active.power>0
+  }
+  $('faceNote').textContent=active.failed?'设备或模型不可用，已关闭局部处理':!faces.length?'换一张光线充足、脸部清晰的照片试试':!mask?'未可靠分离背景，已保留原背景':(active.clean||active.blur)&&active.power?'保留原有物体，可关闭背景效果检查发丝边缘':'仅在脸部偏暗时补光，不改变五官'
+}
+for(const id of controls)$(id).onchange=()=>adjust({[id]:$(id).checked,power:active.power||75})
 
 function processor(){
   let worker
@@ -123,6 +147,9 @@ const preview=processor()
 let revision=0, drawing=false
 function render(){
   if(!active)return
+  $('undo').disabled=!active.undo.length
+  $('redo').disabled=!active.redo.length
+  updatePortrait()
   const {power,style,plan}=active
   $('power').value=power
   $('amount').value=power+'%'
@@ -147,9 +174,13 @@ async function paint(){
     if(version!==revision||!active)return
     after.getContext('2d').putImageData(pixels,0,0)
     const actions=[...active.plan.actions]
+    if($('fill').checked)actions.push('面部补光')
+    if($('protect').checked)actions.push('肤色保护')
+    if($('blur').checked)actions.push('柔焦背景')
+    if($('clean').checked)actions.push('背景净化')
     if(active.style!=='true')actions.push({natural:'清透调色',warm:'暖色调',cream:'柔和反差'}[active.style])
     $('diagnosis').textContent=active.power?actions.join(' · ')||'光线均衡，保留原色':'已还原原图'
-    $('poster').disabled=false
+    $('poster').disabled=!active.scanned||active.pending
     if($('modal').open&&!$('form').hidden)drawCard()
   }catch{
     $('diagnosis').textContent='预览失败，请重新点击一键精修'
@@ -160,35 +191,56 @@ async function paint(){
 }
 async function select(photo){
   const request=++selection
-  $('save').disabled=true
+  if(active)active.pending=true
+  $('share').disabled=$('save').disabled=true
+  $('poster').disabled=$('detail').disabled=true
   const image=new Image()
   image.src=photo.url
-  try{await image.decode()}finally{if(request===selection)$('save').disabled=false}
+  try{await image.decode()}catch(error){
+    if(request===selection&&active){active.pending=false;render()}
+    throw error
+  }
   if(request!==selection)return
   active=photo
+  active.pending=false
   const original=bitmap(image,1280)
   resetView()
-  $('size').textContent=image.naturalWidth+' × '+image.naturalHeight+' px'
+  $('size').textContent=image.naturalWidth+' × '+image.naturalHeight+' px'+(Math.min(image.naturalWidth,image.naturalHeight)<1000?' · 分辨率较低，大幅打印可能模糊':'')
   for(const c of [before,after]){
     c.width=original.width
     c.height=original.height
   }
   for(const c of [before,after])c.getContext('2d',{willReadFrequently:true}).drawImage(original,0,0)
-  const tile=bitmap(image,160)
-  const ctx=tile.getContext('2d',{willReadFrequently:true})
-  for(const style of styles){
-    ctx.clearRect(0,0,tile.width,tile.height)
-    ctx.drawImage(image,0,0,tile.width,tile.height)
-    const pixels=ctx.getImageData(0,0,tile.width,tile.height)
-    ctx.putImageData(enhance(pixels,{plan:photo.plan,style,power:75}),0,0)
-    $(style).querySelector('img').src=tile.toDataURL()
-  }
+  refreshStyles(photo)
   $('count').textContent=photo.demo?'AI 生成样片':(photos.indexOf(photo)+1)+' / '+photos.length
   Array.from($('thumbs').children).forEach((b,i)=>b.classList.toggle('selected',photos[i]===photo))
   $('slider').value=46
   compare()
   render()
-  if($('modal').open&&!$('form').hidden)drawCard()
+  if(photo.scanned)return
+  // Show the base edit immediately. Never attach a late result to a different photo.
+  photo.analysis??=portraitEngine(bitmap(image,512))
+  photo.analysis.then(result=>{
+    if(!photos.includes(photo))return
+    photo.failed=!result
+    photo.scanned=true
+    if(result)Object.assign(photo.plan,result)
+    if(request!==selection || active!==photo)return
+    refreshStyles(photo)
+    render()
+  })
+}
+function refreshStyles(photo){
+  const tile=bitmap(before,160)
+
+  const ctx=tile.getContext('2d',{willReadFrequently:true})
+  for(const style of styles){
+    ctx.clearRect(0,0,tile.width,tile.height)
+    ctx.drawImage(before,0,0,tile.width,tile.height)
+    const pixels=ctx.getImageData(0,0,tile.width,tile.height)
+    ctx.putImageData(enhance(pixels,{...settings(photo),style,power:75}),0,0)
+    $(style).querySelector('img').src=tile.toDataURL()
+  }
 }
 function discard(){
   for(const photo of photos)URL.revokeObjectURL(photo.url)
@@ -205,7 +257,9 @@ async function load(list){
   if(importing)return
   importing=true
   $('upload').disabled=true
+  $('thumbs').inert=true
   const next=[]
+  let heic=false
   for(const file of list){
     const url=file?URL.createObjectURL(file):'demo.jpg'
     try{
@@ -215,8 +269,11 @@ async function load(list){
       const mini=bitmap(img,120)
       const sample=bitmap(img,512)
       const plan=diagnose(sample.getContext('2d').getImageData(0,0,sample.width,sample.height))
-      next.push({url,thumb:mini.toDataURL(),demo:!file,power:75,style:'natural',plan})
-    }catch{ URL.revokeObjectURL(url) }
+      next.push({url,thumb:mini.toDataURL(),demo:!file,undo:[],redo:[],protect:true,fill:true,clean:false,blur:false,power:75,style:'natural',plan})
+    }catch{
+      if(/\.hei[cf]$/i.test(file?.name))heic=true
+      URL.revokeObjectURL(url)
+    }
   }
   try{
     if(next.length){
@@ -234,9 +291,10 @@ async function load(list){
       })
       await select(next[0])
     }
-    if(next.length<list.length)notify('已跳过 '+(list.length-next.length)+' 张无法读取的照片，请尝试 JPEG 或 PNG')
+    if(heic)notify("浏览器无法解码 HEIC，请先在相册导出 JPEG 再试")
+    else if(next.length<list.length)notify('已跳过 '+(list.length-next.length)+' 张无法读取的照片，请尝试 JPEG 或 PNG')
   }catch{notify('照片加载失败，请尝试较小的图片')}
-  finally{importing=false;$('upload').disabled=false}
+  finally{importing=false;$('upload').disabled=false;$('thumbs').inert=false}
 }
 $('upload').onclick=()=>{
   if(active&&!active.demo&&!confirm('重新导入会清除本次编辑，请先保存需要的成片。继续吗？'))return
@@ -251,31 +309,115 @@ $('files').onchange=e=>{
 $('clear').onclick=()=>{
   if(!importing&&confirm('清除本次照片和海报内容？设备原图不会被删除。'))load([null])
 }
-function adjust(values){
+function edits({power,style,protect,fill,clean,blur}){return {power,style,protect,fill,clean,blur}}
+function adjust(values,continuous=false){
   if(!active)return
+  if(!continuous || !active.dragging){
+    active.undo.push(edits(active))
+    if(active.undo.length>30)active.undo.shift()
+  }
+  active.dragging=continuous
+  active.redo=[]
   Object.assign(active,values)
   render()
 }
-$('power').oninput=e=>adjust({power:+e.target.value})
+function restore(from,to){
+  if(!active?.[from].length)return
+  active[to].push(edits(active))
+  active.dragging=false
+  Object.assign(active,active[from].pop())
+  render()
+}
+$('undo').onclick=()=>restore('undo','redo')
+$('redo').onclick=()=>restore('redo','undo')
+$('power').oninput=e=>adjust({power:+e.target.value},true)
+$('power').onchange=()=>{if(active)active.dragging=false}
 $('reset').onclick=()=>adjust({power:0,style:'true'})
 $('auto').onclick=()=>{adjust({power:75});$('slider').value=28;compare();}
 for(const id of styles)$(id).onclick=()=>adjust({style:id,power:active?.power||75})
-async function save(canvas,name){
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+// Decode an original-pixel crop around the face or viewport centre. Include
+// one extra pixel at each edge for the same spatial filter as full export.
+$('detail').onclick=async()=>{
+  if(!active||importing)return
+  const photo=active
+  const img=new Image()
+  img.src=photo.url
+  try{await img.decode()}catch{return notify('无法读取原图')}
+  if(active!==photo||$('modal').open)return
+  const W=img.naturalWidth,H=img.naturalHeight
+  const scale=Math.min(frame.clientWidth/W,frame.clientHeight/H)
+  const focus=zoom===1?photo.plan.faces?.[0]:null
+  const w=Math.min(360,W),h=Math.min(360,H)
+  const centerX=focus?focus.x*W:W/2-dx/(zoom*scale)
+  const centerY=focus?focus.y*H:H/2-dy/(zoom*scale)
+  const left=clamp(Math.round(centerX-w/2),0,W-w)
+  const top=clamp(Math.round(centerY-h/2),0,H-h)
+  const x=Math.max(0,left-1),y=Math.max(0,top-1)
+  const tile=document.createElement('canvas')
+  tile.width=Math.min(W,left+w+1)-x
+  tile.height=Math.min(H,top+h+1)-y
+  const ctx=tile.getContext('2d')
+  ctx.drawImage(img,-x,-y)
+  const area=ctx.getImageData(0,0,tile.width,tile.height)
+  const processed=enhance(area,{...settings(photo),originX:x,originY:y,fullWidth:W,fullHeight:H})
+  show('原图像素对比','<div id="compareCrop"></div>放大并平移照片，可查看画面中心的其他细节。')
+  for(const label of ['原图','精修']){
+    if(label==='精修')ctx.putImageData(processed,0,0)
+    const c=document.createElement('canvas')
+    c.width=w;c.height=h
+    c.getContext('2d').drawImage(tile,x-left,y-top)
+    const box=document.createElement('div')
+    box.append(c,label)
+    $('compareCrop').append(box)
+  }
+  $('modal').addEventListener('close',()=>$('info').replaceChildren(),{once:true})
+}
+function offerShare(file,w,h){
+  show('保存与分享',' ')
+  $('send').hidden=false
+  const url=URL.createObjectURL(file)
+  $('proof').src=$('download').href=url
+  $('download').download=file.name
+  $('fileInfo').textContent=w+' × '+h+' · '+file.type.slice(6).toUpperCase()+' · '+(file.size/1048576).toFixed(2)+' MB'
+  const supported=navigator.share && navigator.canShare?.({files:[file]})
+  $('native').hidden=!supported
+  $('help').textContent=supported?'分享前请确认接收人。':'当前浏览器不支持文件分享，可下载后分享或长按图片保存。'
+  $('native').onclick=async()=>{
+    try{await navigator.share({files:[file]})}
+    catch(e){if(e.name!=='AbortError')$('help').textContent='分享不可用，请下载后分享。'}
+  }
+  $('modal').addEventListener('close',()=>{
+    $('send').hidden=true
+    $('native').onclick=null
+    $('proof').removeAttribute('src')
+    $('download').removeAttribute('href')
+    URL.revokeObjectURL(url)
+  },{once:true})
+}
+async function save(canvas,name,format='png',sharing=false){
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,format==='png'?'image/png':'image/jpeg',format==='small' ? .86 : .95))
   if(!blob)throw new Error('无法编码图片')
+  const filename='photoPic-'+name+'-'+Date.now()+(blob.type==='image/jpeg'?'.jpg':'.png')
+  if(sharing)return offerShare(new File([blob],filename,{type:blob.type}),canvas.width,canvas.height)
   const link=document.createElement('a')
   link.href=URL.createObjectURL(blob)
-  link.download='photoPic-'+name+'-'+Date.now()+'.png'
+  link.download=filename
   document.body.append(link)
   link.click()
   link.remove()
   setTimeout(()=>URL.revokeObjectURL(link.href),60000)
   notify('已请求下载，请查看浏览器下载记录')
 }
-$('save').onclick=async()=>{
+$('save').onclick=()=>exportPhoto(false)
+$('share').onclick=()=>exportPhoto(true)
+async function exportPhoto(sharing){
   if(!active||importing)return
   const photo=active, options=settings(photo)
-  const button=$('save'), label=button.innerHTML
+  const format=$('format').value
+  const button=$(sharing?'share':'save'), label=button.innerHTML
+  $('save').disabled=$('share').disabled=true
+  document.querySelector('main').inert=true
+  $('privacy').disabled=true
   const task=processor()
   const canvas=document.createElement('canvas')
   $('upload').disabled=$('clear').disabled=button.disabled=true
@@ -285,10 +427,12 @@ $('save').onclick=async()=>{
     const img=new Image()
     img.src=photo.url
     await img.decode()
-    const w=canvas.width=img.naturalWidth
-    const h=canvas.height=img.naturalHeight
+    const scale=format==='small'?Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)):1
+    const w=canvas.width=Math.max(1,Math.round(img.naturalWidth*scale))
+    const h=canvas.height=Math.max(1,Math.round(img.naturalHeight*scale))
     const ctx=canvas.getContext('2d',{willReadFrequently:true})
-    ctx.drawImage(img,0,0)
+    if(format!=='png'){ctx.fillStyle='white';ctx.fillRect(0,0,w,h)}
+    ctx.drawImage(img,0,0,w,h)
     if(ctx.isContextLost?.())throw new Error('无法分配画布')
     // Include neighbouring rows for the spatial filter. Carry forward the
     // unedited last row of each strip to avoid seams at tile boundaries.
@@ -299,12 +443,12 @@ $('save').onclick=async()=>{
       if(lastRow)strip.data.set(lastRow)
       const end=(rows+top)*w*4
       lastRow=strip.data.slice(end-w*4,end)
-      const edited=await task.apply(strip,options)
+      const edited=await task.apply(strip,{...options,originY:y-top,fullHeight:h})
       ctx.putImageData(edited,0,y-top,0,top,w,rows)
       button.textContent='导出 '+Math.floor((y+rows)*100/h)+'%'
     }
     if(ctx.isContextLost?.())throw new Error('画布失效')
-    await save(canvas,'photo')
+    await save(canvas,'photo',format,sharing)
   }catch{
     notify('原尺寸导出失败，请检查设备内存或换用较小的照片')
   }finally{
@@ -312,6 +456,8 @@ $('save').onclick=async()=>{
     canvas.width=0
     $('upload').disabled=$('clear').disabled=button.disabled=false
     $('thumbs').inert=false
+    $('save').disabled=$('share').disabled=$('privacy').disabled=false
+    document.querySelector('main').inert=false
     button.innerHTML=label
   }
 }
@@ -326,7 +472,7 @@ function show(title,html=''){
   $('modal').showModal()
 }
 document.querySelector('.close').onclick=()=>$('modal').close()
-$('privacy').onclick=()=>show('照片留在你的设备上','照片与填写的文字只在当前页面处理，不上传、不训练。关闭页面或清除本次照片即可丢弃编辑内容。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，照片按原始像素尺寸导出为 PNG，不保留拍摄元数据。')
+$('privacy').onclick=()=>show('照片留在你的设备上','照片与文字在本地处理，不上传、不训练。主动分享时由系统将成片交给你选择的应用。关闭页面或清除本次照片即可丢弃编辑内容。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，支持原尺寸 PNG、高清 JPEG 和长边最多 1600 像素的分享小图，不保留拍摄元数据。')
 $('tips').onclick=()=>show('在家拍纪念照','<b>百天 · 安心躺拍</b><br>在平整安全的地垫上铺浅色布，让窗光从侧面照来。家长在旁看护，从宝宝正上方稳握手机，留出手脚空间。<br><br><b>半岁 · 怀抱合影</b><br>家长坐稳抱好宝宝，靠近窗户，镜头与宝宝视线齐平，用玩具吸引目光。不要强行独坐或在高处摆拍。')
 function drawCard(){
   const ctx=card.getContext('2d')
