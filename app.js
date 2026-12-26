@@ -97,15 +97,23 @@ function bitmap(image,limit){
   return c
 }
 const styles=['true','natural','cream','warm']
-function settings({power,plan,style,protect,fill,clean,blur}){
+function settings({power,plan,style,protect,fill,clean,blur,patches}){
   // Avoid copying the entire blurred layer for every worker tile by default.
-  const {mask,softened,...tone}=plan
+  const {mask,softened,candidates,...tone}=plan
   if(clean||blur)tone.mask=mask
   if(blur)tone.softened=softened
-  return {power,plan:tone,style,protect,fill,clean,blur}
+  return {power,plan:tone,style,protect,fill,clean,blur,patches}
 }
 const controls=['protect','fill','clean','blur']
 function updatePortrait(){
+  const count=active.plan.candidates?.length||0
+  $('clutter').disabled=!count||active.pending
+  let label='未发现适合清除的小杂物'
+  if(!active.scanned)label='正在检查背景…'
+  else if(!active.plan.mask)label='人物边界不明确，已跳过杂物检测'
+  else if(active.patches.length)label='已清除 '+active.patches.length+' 处 · 重新选择'
+  else if(count)label='发现 '+count+' 处疑似杂物 · 查看对比'
+  $('clutter').textContent=label
   $('save').disabled=$('share').disabled=$('detail').disabled=!active.scanned || active.pending
   if(!active.scanned){
     $('faceStatus').textContent='本地分析中…'
@@ -119,7 +127,7 @@ function updatePortrait(){
     $(id).disabled=!faces.length || ((id==='clean'||id==='blur')&&!mask) || (id==='fill'&&!faces.some(f=>f.lift))
     $(id).checked=!$(id).disabled && active[id] && active.power>0
   }
-  $('faceNote').textContent=active.failed?'设备或模型不可用，已关闭局部处理':!faces.length?'换一张光线充足、脸部清晰的照片试试':!mask?'未可靠分离背景，已保留原背景':(active.clean||active.blur)&&active.power?'保留原有物体，可关闭背景效果检查发丝边缘':'仅在脸部偏暗时补光，不改变五官'
+  $('faceNote').textContent=active.failed?'设备或模型不可用，已关闭局部处理':!faces.length?'换一张光线充足、脸部清晰的照片试试':!mask?'未可靠分离背景，已保留原背景':(active.clean||active.blur)&&active.power?'可关闭背景效果检查发丝边缘':'仅在脸部偏暗时补光，不改变五官'
 }
 for(const id of controls)$(id).onchange=()=>adjust({[id]:$(id).checked,power:active.power||75})
 
@@ -170,7 +178,7 @@ async function paint(){
   const version=revision
   try{
     const image=before.getContext('2d').getImageData(0,0,before.width,before.height)
-    const pixels=active.power?await preview.apply(image,settings(active)):image
+    const pixels=(active.power||active.patches.length)?await preview.apply(image,settings(active)):image
     if(version!==revision||!active)return
     after.getContext('2d').putImageData(pixels,0,0)
     const actions=[...active.plan.actions]
@@ -180,6 +188,7 @@ async function paint(){
     if($('clean').checked)actions.push('背景净化')
     if(active.style!=='true')actions.push({natural:'清透调色',warm:'暖色调',cream:'柔和反差'}[active.style])
     $('diagnosis').textContent=active.power?actions.join(' · ')||'光线均衡，保留原色':'已还原原图'
+    if(active.patches.length)$('diagnosis').textContent=(active.power?$('diagnosis').textContent+' · ':'')+'清除杂物 '+active.patches.length+' 处'
     $('poster').disabled=!active.scanned||active.pending
     if($('modal').open&&!$('form').hidden)drawCard()
   }catch{
@@ -193,7 +202,7 @@ async function select(photo){
   const request=++selection
   if(active)active.pending=true
   $('share').disabled=$('save').disabled=true
-  $('poster').disabled=$('detail').disabled=true
+  $('clutter').disabled=$('poster').disabled=$('detail').disabled=true
   const image=new Image()
   image.src=photo.url
   try{await image.decode()}catch(error){
@@ -269,7 +278,7 @@ async function load(list){
       const mini=bitmap(img,120)
       const sample=bitmap(img,512)
       const plan=diagnose(sample.getContext('2d').getImageData(0,0,sample.width,sample.height))
-      next.push({url,thumb:mini.toDataURL(),demo:!file,undo:[],redo:[],protect:true,fill:true,clean:false,blur:false,power:75,style:'natural',plan})
+      next.push({url,thumb:mini.toDataURL(),demo:!file,undo:[],redo:[],protect:true,fill:true,clean:false,blur:false,patches:[],power:75,style:'natural',plan})
     }catch{
       if(/\.hei[cf]$/i.test(file?.name))heic=true
       URL.revokeObjectURL(url)
@@ -309,7 +318,7 @@ $('files').onchange=e=>{
 $('clear').onclick=()=>{
   if(!importing&&confirm('清除本次照片和海报内容？设备原图不会被删除。'))load([null])
 }
-function edits({power,style,protect,fill,clean,blur}){return {power,style,protect,fill,clean,blur}}
+function edits({power,style,protect,fill,clean,blur,patches}){return {power,style,protect,fill,clean,blur,patches}}
 function adjust(values,continuous=false){
   if(!active)return
   if(!continuous || !active.dragging){
@@ -332,7 +341,7 @@ $('undo').onclick=()=>restore('undo','redo')
 $('redo').onclick=()=>restore('redo','undo')
 $('power').oninput=e=>adjust({power:+e.target.value},true)
 $('power').onchange=()=>{if(active)active.dragging=false}
-$('reset').onclick=()=>adjust({power:0,style:'true'})
+$('reset').onclick=()=>adjust({power:0,style:'true',patches:[]})
 $('auto').onclick=()=>{adjust({power:75});$('slider').value=28;compare();}
 for(const id of styles)$(id).onclick=()=>adjust({style:id,power:active?.power||75})
 // Decode an original-pixel crop around the face or viewport centre. Include
@@ -369,6 +378,77 @@ $('detail').onclick=async()=>{
     const box=document.createElement('div')
     box.append(c,label)
     $('compareCrop').append(box)
+  }
+  $('modal').addEventListener('close',()=>$('info').replaceChildren(),{once:true})
+}
+// No changes to the photo until the user confirms the locally staged selection.
+$('clutter').onclick=()=>{
+  const photo=active
+  if(!photo?.plan.candidates?.length)return
+  const draft=new Set(photo.patches)
+  show('检查背景杂物','<p>对比左侧原状和右侧清除预览。请保留玩具、纪念道具和支撑物。仅勾选想清除的区域。</p><div id="choices"></div><div id="confirmBar"><button id="keep">取消</button><button class="primary" id="apply"></button></div>')
+  const apply=$('apply')
+  const map=bitmap(before,650)
+  map.id='spotMap'
+  const pen=map.getContext('2d')
+  photo.plan.candidates.forEach(({l,r,t,b,w,h},i)=>{
+    const x=(l+r)*map.width/(2*w),y=(t+b)*map.height/(2*h)
+    const radius=Math.max(16,(r-l+b-t)*map.width/(3*w))
+    pen.beginPath()
+    pen.arc(x,y,radius,0,Math.PI*2)
+    pen.lineWidth=4
+    pen.strokeStyle='#ed6548'
+    pen.stroke()
+    pen.fillStyle='#803820'
+    pen.font='bold 23px sans-serif'
+    pen.textAlign='center'
+    const textY=y<map.height/2?y+radius+22:y-radius-6
+    pen.strokeStyle='white'
+    pen.strokeText(i+1,x,textY)
+    pen.fillText(i+1,x,textY)
+  })
+  $('info').prepend(map)
+  function update(){
+    apply.disabled=draft.size===photo.patches.length&&photo.patches.every(p=>draft.has(p))
+    apply.textContent=draft.size?'确认清除 '+draft.size+' 处':'恢复全部'
+  }
+  photo.plan.candidates.forEach((patch,index)=>{
+    const {l,r,t,b,w,h}=patch
+    const row=document.createElement('label')
+    const box=document.createElement('input')
+    box.type='checkbox'
+    box.checked=draft.has(patch)
+    box.onchange=()=>{
+      if(box.checked)draft.add(patch)
+      else draft.delete(patch)
+      update()
+    }
+    const side=Math.min(w,h,Math.max(54,3*(r-l),3*(b-t)))
+    const x=clamp((l+r-side)/2,0,w-side),y=clamp((t+b-side)/2,0,h-side)
+    const sx=before.width/w,sy=before.height/h
+    const left=Math.floor(x*sx),top=Math.floor(y*sy)
+    const width=Math.floor(side*sx),height=Math.floor(side*sy)
+    const location=['左上','上方','右上','左侧','中间','右侧','左下','下方','右下'][Math.floor((l+r)*1.5/w)+3*Math.floor((t+b)*1.5/h)]
+    row.append(box,'第 '+(index+1)+' 处 · '+location)
+    const pair=document.createElement('div')
+    for(const remove of [false,true]){
+      const canvas=document.createElement('canvas')
+      canvas.width=width;canvas.height=height
+      const pixels=before.getContext('2d').getImageData(left,top,width,height)
+      const result=enhance(pixels,{...settings(photo),patches:remove?[patch]:[],
+        originX:left,originY:top,fullWidth:before.width,fullHeight:before.height})
+      canvas.getContext('2d').putImageData(result,0,0)
+      canvas.setAttribute('aria-label',remove?'清除后':'清除前')
+      pair.append(canvas)
+    }
+    row.append(pair)
+    $('choices').append(row)
+  })
+  update()
+  $('keep').onclick=()=>$('modal').close()
+  apply.onclick=()=>{
+    if(active===photo){adjust({patches:[...draft]});refreshStyles(photo)}
+    $('modal').close()
   }
   $('modal').addEventListener('close',()=>$('info').replaceChildren(),{once:true})
 }
@@ -437,7 +517,7 @@ async function exportPhoto(sharing){
     // Include neighbouring rows for the spatial filter. Carry forward the
     // unedited last row of each strip to avoid seams at tile boundaries.
     let lastRow
-    for(let y=0;options.power && y<h;y+=256){
+    for(let y=0;(options.power||options.patches.length) && y<h;y+=256){
       const rows=Math.min(256,h-y), top=y?1:0
       const strip=ctx.getImageData(0,y-top,w,rows+top+(y+rows<h?1:0))
       if(lastRow)strip.data.set(lastRow)

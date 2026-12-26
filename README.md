@@ -30,3 +30,7 @@ engine.js 使用长边最多 512 像素的样本，计算亮度分位数、近�
 - 启动上述服务后，在带有 Python Playwright 和 /usr/bin/chromium 的 Linux 环境运行 `python3 tests/smoke.py`。覆盖移动端宽度、触控、错误输入、多图、海报与原尺寸 PNG 导出。
 - 同一环境下运行 `python3 tests/portrait.py`，覆盖内置样片的模型推理、断开模型后的回退、撤销、细节对比、JPEG、分享小图和模拟系统分享。
 - 仍需在 iOS Safari、Android 真机上验证下载兼容性、内存和速度，并用授权照片按 v0.2 开展家长盲评。
+
+### 背景杂物清除
+
+系统只推荐平坦背景上的小型干扰点。打开「人像精修」下的「查看对比」，对照编号和局部预览，勾选后确认。随时可重新选择、撤销或还原。详见[产品取舍、适用范围和测试](docs/background-cleanup.md)。

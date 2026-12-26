@@ -112,3 +112,13 @@ button:disabled{opacity:.6}
 #compareCrop canvas{display:block;width:100%;border-radius:12px}
 .options{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .options label{font-size:14px;min-height:42px}
+#clutter{width:100%;padding:11px 4px;color:#ac4129;background:#ffeadf;border-radius:14px;margin-top:10px;font-size:14px}
+#clutter:disabled{background:none;color:#786960;font-weight:400;opacity:1;padding:2px;font-size:13px}
+#choices label{display:block;background:white;border:1px solid #e7dace;border-radius:16px;margin:12px 0;padding:12px;cursor:pointer}
+#choices label:has(:checked){border-color:var(--accent)}
+#choices input{vertical-align:middle;accent-color:var(--accent);width:21px;height:21px;margin-right:10px}
+#choices div{display:flex;gap:8px;margin-top:8px}
+#choices canvas{width:calc(50% - 4px);border-radius:8px}
+#confirmBar{position:sticky;bottom:-22px;display:flex;gap:12px;padding:12px 0;background:#fffaf5}
+#keep{min-width:28%}
+#spotMap{display:block;max-width:100%;max-height:25dvh;margin:0 auto 12px;border-radius:14px}

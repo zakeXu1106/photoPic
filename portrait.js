@@ -41,7 +41,7 @@ const portraitEngine=(()=>{
       }
       const mask=await run(segmenter,image,readMask)
       if(mask&&faces.every(f=>mask.alpha[Math.floor(f.y*mask.h)*mask.w+Math.floor(f.x*mask.w)]>180))
-        return {faces,mask,softened:softenBackground(pixels,mask)}
+        return {faces,mask,candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
     }catch{ /* Face corrections still work if segmentation is unavailable. */ }
     return {faces}
   }

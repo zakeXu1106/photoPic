@@ -99,7 +99,8 @@ function backgroundWeight(mask,x,y){
 }
 
 // Shared luminance curve preserves RGB differences. Taper at black/white.
-function enhance(image,{plan,style,power,protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
+function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
+  if(patches.length)repair(image,patches,originX,originY,fullWidth,fullHeight)
   if(!power)return image
   const {data,width}=image
   const {exposure,shadows,highlights,contrast,gains,mid,noisy,soft}=plan
@@ -136,6 +137,13 @@ function enhance(image,{plan,style,power,protect=true,fill=true,clean=false,blur
       if(blur&&softened&&background){
         sample=4*(Math.floor(v*softened.height)*softened.width+Math.floor(u*softened.width))
         blend=background*.72*softened.data[sample+3]/255
+        // The precomputed blur still contains the original object. Fade it
+        // out locally so confirmed repairs do not get painted back in.
+        for(const p of patches){
+          const dx=Math.max(p.l-u*p.w,u*p.w-p.r,0)
+          const dy=Math.max(p.t-v*p.h,v*p.h-p.b,0)
+          blend*=clamp((Math.max(dx,dy)-8)/6,0,1)
+        }
       }
     }
     const skin=protect?face:0
