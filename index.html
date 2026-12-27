@@ -27,13 +27,24 @@
 </section>
 <article>
 <div class="tag">PORTRAIT STUDIO</div>
-<h1>人像精修工作室</h1>
-<p>让光线更柔和，留住宝宝真实的模样。</p>
+<h1>AI 儿童写真</h1>
+<p>用原图里的笑容，拍一组主题写真。</p>
 <input id="files" hidden type="file" accept="image/*" multiple>
 <label class="local"><input type="checkbox" id="persist" checked> 自动保存原图和编辑到本机</label>
 <div id="saved" role="status">共用设备可在导入前关闭</div>
 <button class="primary" id="upload"><i data-i="add"></i>导入照片</button>
 <button class="guide" id="tips">拍照指引 · 选姿势，跟着拍 ›</button>
+<div id="shoot">
+<div class="row"><strong>AI 主题写真</strong><button id="noSet">原背景</button></div>
+<div id="themeStatus" role="status">正在识别人物轮廓…</div>
+<div id="sets"></div>
+<button class="primary" id="makePortrait" disabled>智能匹配布景</button>
+<div id="setTools" hidden>
+<div class="row"><button id="maskEdit">修正轮廓</button><button id="flipSet">左右换位</button><button id="sceneSave">保存写真</button></div>
+<label>布景亮度<input id="setLight" type="range" min="-45" max="45"></label>
+<label>轮廓松紧<input id="setEdge" type="range" min="-90" max="90"></label>
+</div>
+</div>
 <div class="report"><strong id="scene"></strong><span id="diagnosis" aria-live="polite"></span><div id="warning"></div></div>
 <div class="portrait">
 <div class="row"><strong>人像精修</strong><span id="faceStatus" role="status"></span></div>
@@ -72,4 +83,4 @@
 </dialog>
 <div role="status" id="notice"></div>
 <script src="cleanup.js"></script><script src="engine.js"></script><script src="vendor/face_detection.js"></script><script src="vendor/selfie_segmentation.js"></script>
-<script src="vendor/face_mesh.js"></script><script src="portrait.js"></script><script src="vendor/fflate.js"></script><script src="app.js"></script><script src="studio.js"></script><script src="memory.js"></script><script src="lasso.js"></script><script src="vendor/pose.js"></script><script src="coach.js"></script><script src="guide.js"></script></html>
+<script src="vendor/face_mesh.js"></script><script src="portrait.js"></script><script src="vendor/fflate.js"></script><script src="app.js"></script><script src="studio.js"></script><script src="themes.js"></script><script src="memory.js"></script><script src="lasso.js"></script><script src="vendor/pose.js"></script><script src="coach.js"></script><script src="guide.js"></script></html>

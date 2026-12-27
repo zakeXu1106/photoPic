@@ -115,22 +115,24 @@ for(const [id,[name]] of Object.entries(collectionLooks)){
   $('libraryLooks').append(button)
 }
 const styles=['true','natural','cream','warm',...Object.keys(collectionLooks)]
-function settings({power,plan,style,protect,fill,clean,blur,patches,tune}){
+function settings({power,plan,style,protect,fill,clean,blur,patches,tune,set,brush}){
   // Avoid copying the entire blurred layer for every worker tile by default.
   const {mask,softened,candidates,...tone}=plan
   if(clean||blur||tune.bg||collectionLooks[style])tone.mask=mask
   if(blur)tone.softened=softened
-  return {power,plan:tone,style,protect,fill,clean,blur,patches,tune}
+  const scene=set&&mask&&composeSet(plan,set,brush)
+  return {power,plan:tone,style,protect,fill,clean,blur,patches,tune,scene}
 }
 const controls=['protect','fill','clean','blur']
 function updatePortrait(){
   const count=active.plan.candidates?.length||0
   const automatic=active.patches.filter(p=>!p.manual).length
-  $('lasso').disabled=active.pending||!active.scanned||!active.plan.mask
+  $('lasso').disabled=active.pending||!active.scanned
+  $('lasso').textContent=$('lasso').disabled?'分析中，稍后可圈选…':'手动圈选 · 杂物 / 小路人'
   $('clutter').disabled=!count||active.pending
   let label='未发现适合清除的小杂物'
   if(!active.scanned)label='正在检查背景…'
-  else if(!active.plan.mask)label='人物边界不明确，已跳过杂物检测'
+  else if(!active.plan.mask)label='已跳过自动检测，仍可手动圈选'
   else if(automatic)label='已清除 '+automatic+' 处 · 重新选择'
   else if(count)label='发现 '+count+' 处疑似杂物 · 查看对比'
   $('clutter').textContent=label
@@ -152,7 +154,7 @@ function updatePortrait(){
 for(const id of controls)$(id).onchange=()=>adjust({[id]:$(id).checked,power:active.power||75})
 
 function processor(){
-  let worker
+  let worker,lastPlate
   try{worker=new Worker('worker.js')}catch{}
   return {
     apply(image,options){
@@ -165,7 +167,11 @@ function processor(){
           worker=null
           reject(new Error('图像处理线程不可用'))
         }
-        worker.postMessage({image,settings:options},[image.data.buffer])
+        // Keep a single textile in the worker rather than copying it for every strip.
+        const plate=options.scene?.plate
+        const payload=plate&&plate===lastPlate?{...options,scene:{...options.scene,plate:null}}:options
+        worker.postMessage({image,settings:payload},[image.data.buffer])
+        if(plate)lastPlate=plate
       })
     },
     close(){worker?.terminate()}
@@ -179,6 +185,7 @@ function render(){
   $('undo').disabled=!active.undo.length
   $('redo').disabled=!active.redo.length
   updatePortrait()
+  themeControls(active)
   studioControls(active)
   const {power,style,plan}=active
   $('power').value=power
@@ -201,7 +208,7 @@ async function paint(){
   const version=revision
   try{
     const image=before.getContext('2d').getImageData(0,0,before.width,before.height)
-    const pixels=(active.power||active.patches.length)?await preview.apply(image,settings(active)):image
+    const pixels=(active.power||active.set||active.patches.length)?await preview.apply(image,settings(active)):image
     if(version!==revision||!active)return
     after.getContext('2d').putImageData(pixels,0,0)
     const actions=[...active.plan.actions]
@@ -212,6 +219,7 @@ async function paint(){
     if(active.style!=='true')actions.push(collectionLooks[active.style]?.[0]||{natural:'清透调色',warm:'暖色调',cream:'柔和反差'}[active.style])
     $('diagnosis').textContent=active.power?actions.join(' · ')||'光线均衡，保留原色':'已还原原图'
     if(active.patches.length)$('diagnosis').textContent=(active.power?$('diagnosis').textContent+' · ':'')+'清除杂物 '+active.patches.length+' 处'
+    if(active.set&&active.plan.mask)$('diagnosis').textContent=sets[active.set.id]+' · '+(active.power?'人像精修':'保留原图人物')
     $('poster').disabled=!active.scanned||active.pending
     if($('modal').open&&!$('form').hidden)drawCard()
   }catch{
@@ -246,7 +254,7 @@ async function select(photo){
   refreshStyles(photo)
   $('count').textContent=photo.demo?'AI 生成样片':(photos.indexOf(photo)+1)+' / '+photos.length
   Array.from($('thumbs').children).forEach((b,i)=>b.classList.toggle('selected',photos[i]===photo))
-  $('slider').value=46
+  $('slider').value=photo.set?0:46
   compare()
   render()
   if(photo.scanned)return
@@ -257,6 +265,7 @@ async function select(photo){
     photo.failed=!result
     photo.scanned=true
     if(result)Object.assign(photo.plan,result)
+    if(photo.demo&&photo.plan.mask)photo.plan.demo=true
     if(request!==selection || active!==photo)return
     refreshStyles(photo)
     render()
@@ -349,7 +358,7 @@ $('files').onchange=e=>{
 $('clear').onclick=()=>{
   if(!importing)removeProject(projectId,true)
 }
-function edits({power,style,protect,fill,clean,blur,patches,tune}){return {power,style,protect,fill,clean,blur,patches,tune}}
+function edits({power,style,protect,fill,clean,blur,patches,tune,set,brush}){return {power,style,protect,fill,clean,blur,patches,tune,set,brush}}
 function adjust(values,continuous=false){
   if(!active)return
   if(!continuous || !active.dragging){
@@ -372,7 +381,7 @@ $('undo').onclick=()=>restore('undo','redo')
 $('redo').onclick=()=>restore('redo','undo')
 $('power').oninput=e=>adjust({power:+e.target.value},true)
 $('power').onchange=()=>{if(active)active.dragging=false;saveProject()}
-$('reset').onclick=()=>adjust({power:0,style:'true',patches:[],tune:{}})
+$('reset').onclick=()=>adjust({power:0,style:'true',patches:[],tune:{},set:null,brush:[]})
 $('auto').onclick=()=>{adjust({power:95,style:active?.style==='true'?'natural':active?.style});$('slider').value=12;compare();}
 for(const id of styles)$(id).onclick=()=>adjust({style:id,power:active?.power||75})
 // Decode an original-pixel crop around the face or viewport centre. Include
@@ -533,6 +542,7 @@ $('share').onclick=()=>exportPhoto(true)
 async function exportPhoto(sharing){
   if(!active||importing)return
   const photo=active, options=settings(photo)
+  if(photo.set&&!options.scene)return notify('当前无法换景，请恢复原背景或更换照片')
   const format=$('format').value
   const button=$(sharing?'share':'save'), label=button.innerHTML
   $('save').disabled=$('share').disabled=true
@@ -543,9 +553,10 @@ async function exportPhoto(sharing){
   const canvas=document.createElement('canvas')
   $('upload').disabled=$('clear').disabled=button.disabled=true
   $('thumbs').inert=true
+  $('sceneSave').textContent='准备原图…'
   button.textContent='准备原图…'
   try{
-    await processPhoto(photo,options,format,task,canvas,p=>button.textContent='导出 '+p+'%')
+    await processPhoto(photo,options,format,task,canvas,p=>$('sceneSave').textContent=button.textContent='导出 '+p+'%')
     await save(canvas,'photo',format,sharing)
   }catch{
     notify('原尺寸导出失败，请检查设备内存或换用较小的照片')
@@ -557,6 +568,7 @@ async function exportPhoto(sharing){
     $('save').disabled=$('share').disabled=$('privacy').disabled=false
     $('workspaceNav').inert=false
     document.querySelector('main').inert=false
+    $('sceneSave').textContent='保存写真'
     button.innerHTML=label
   }
 }
@@ -604,6 +616,7 @@ $('form').oninput=()=>{drawCard();saveProject()}
 $('poster').onclick=()=>{if(active&&!importing){drawCard();show('成长纪念海报')}}
 
 async function processPhoto(photo,options,format,task,canvas,progress){
+    if(photo.set&&!options.scene)throw Error('布景不可用')
     const img=new Image()
     img.src=photo.url
     await img.decode()
@@ -617,7 +630,7 @@ async function processPhoto(photo,options,format,task,canvas,progress){
     // Include neighbouring rows for the spatial filter. Carry forward the
     // unedited last row of each strip to avoid seams at tile boundaries.
     let lastRow
-    for(let y=0;(options.power||options.patches.length) && y<h;y+=256){
+    for(let y=0;(options.power||options.scene||options.patches.length) && y<h;y+=256){
       const rows=Math.min(256,h-y), top=y?1:0
       const strip=ctx.getImageData(0,y-top,w,rows+top+(y+rows<h?1:0))
       if(lastRow)strip.data.set(lastRow)

@@ -33,9 +33,8 @@ const portraitEngine=(()=>{
     const boxes=await run(detector,image,r=>r.detections.map(d=>d.boundingBox))
     const pixels=image.getContext('2d').getImageData(0,0,image.width,image.height)
     const faces=measureFaces(pixels,boxes)
-    if(!faces.length)return {faces}
     let zones
-    try{
+    if(faces.length)try{
       if(!mesh){
         mesh=new FaceMesh(config)
         mesh.setOptions({maxNumFaces:4,refineLandmarks:true,minDetectionConfidence:.55})

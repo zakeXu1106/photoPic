@@ -229,3 +229,32 @@ nav button{flex:1;padding:8px 0}
 #albumProgress{display:block}
 #deliverNext{max-width:360px;margin:auto}
 #projects button:last-child{flex-shrink:0}
+#peopleMode{display:flex;align-items:center;gap:8px;padding:9px 0 14px;font-size:14px}
+#peopleMode input{width:20px;height:20px;accent-color:var(--accent)}
+#shoot{padding:13px 0;border-block:1px solid var(--line);margin:10px 0}
+#themeStatus{font-size:13px;color:#795644;margin:6px 0 10px}
+#sets{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}
+#sets button{display:grid;gap:6px;font-size:13px;padding:3px 3px 8px;border:2px solid transparent;border-radius:15px}
+#sets img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
+#sets [aria-pressed=true]{border-color:var(--accent);background:#fff1e9}
+#noSet,#setTools button{font-size:14px;color:#a4422d;padding:8px 4px}
+#shoot .primary{height:44px;font-size:15px}
+#setTools .row{margin:10px 0}
+#setTools label{display:flex;align-items:center;gap:15px;font-size:13px}
+#setTools input{flex:1;accent-color:var(--accent);height:28px}
+#setTools #sceneSave{background:#382d29;color:white;border-radius:20px;padding:10px 15px}
+@media(max-width:800px) and (min-height:600px){
+#editor section{position:sticky;top:0;background:#fffaf5;z-index:2;padding-block:4px;box-shadow:0 6px 10px #59301809}
+#frame{max-height:32dvh}
+#hint{display:none}
+#editor section .caption{margin:5px auto}
+#editor section #thumbs:not(:empty){margin-bottom:0}
+#editor section #thumbs img{height:32px;width:32px}
+#pickNext{margin:0 auto;padding:3px}
+html{scroll-padding-top:49dvh}
+}
+#brushPad{display:block;max-width:100%;max-height:49dvh;touch-action:none;margin:10px auto;cursor:crosshair}
+#brushTools{display:flex;gap:8px}
+#brushTools button,#doneMarks,#clearMarks,#popMark{padding:10px;border-radius:18px;font-size:14px}
+#brushTools [aria-pressed=true],#doneMarks{background:#3c312d;color:white}
+#brushTip{font-size:13px;color:#795644;margin:10px auto}
