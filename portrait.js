@@ -1,7 +1,7 @@
 'use strict'
 // One inference at a time: each MediaPipe solution owns a single callback.
 const portraitEngine=(()=>{
-  let queue=Promise.resolve(), detector, segmenter, mesh
+  let queue=Promise.resolve(), detector, segmenter, mesh, hands
   const config={locateFile:file=>'vendor/'+file}
   function run(task,image,read){
     let output
@@ -25,7 +25,14 @@ const portraitEngine=(()=>{
     if(Math.min(bg,fg)<alpha.length*.025)return null
     return {w,h,alpha}
   }
-  async function scan(image){
+  async function detectHands(image){
+    if(!hands){
+      hands=new Hands(config)
+      hands.setOptions({modelComplexity:1,maxNumHands:4,minDetectionConfidence:.45})
+    }else await hands.reset()
+    return run(hands,image,r=>r.multiHandLandmarks||[])
+  }
+  async function scan(image,skipHands){
     if(!detector){
       detector=new FaceDetection(config)
       detector.setOptions({model:'short',minDetectionConfidence:.65})
@@ -47,16 +54,19 @@ const portraitEngine=(()=>{
         segmenter.setOptions({modelSelection:0})
       }
       const mask=await run(segmenter,image,readMask)
-      if(mask&&faces.every(f=>mask.alpha[Math.floor(f.y*mask.h)*mask.w+Math.floor(f.x*mask.w)]>180))
-        return {faces,zones,mask,profile:describeFrame(pixels,mask,faces),candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
+      if(mask&&faces.every(f=>mask.alpha[Math.floor(f.y*mask.h)*mask.w+Math.floor(f.x*mask.w)]>180)){
+        let fingers=[]
+        if(!skipHands)try{fingers=await detectHands(image)||[]}catch{}
+        return {faces,zones,mask,fingers,profile:describeFrame(pixels,mask,faces),candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
+      }
     }catch{ /* Face corrections still work if segmentation is unavailable. */ }
     return {faces,zones}
   }
-  return image=>{
-    const pending=queue.then(()=>scan(image))
+  return (image,skipHands=false)=>{
+    const pending=queue.then(()=>scan(image,skipHands))
     queue=pending.catch(()=>{})
     let timer
-    const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),25000)})
+    const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),40000)})
     return Promise.race([pending,timeout]).catch(()=>null).finally(()=>clearTimeout(timer))
   }
 })()

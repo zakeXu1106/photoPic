@@ -34,6 +34,31 @@ function drawMark(ctx,s){
   ctx.stroke()
   ctx.restore()
 }
+// Restore palm and individual fingers before manual corrections. A convex
+// hull over all fingertips would also restore the background between fingers.
+function retainHand(ctx,points,mask){
+  if(points.length!==21)return
+  const {w,h}=mask
+  const xy=points.map(p=>[p.x*w,p.y*h])
+  const span=Math.hypot(xy[5][0]-xy[17][0],xy[5][1]-xy[17][1])
+  const length=Math.hypot(xy[0][0]-xy[9][0],xy[0][1]-xy[9][1])
+  const unit=Math.max(span,length*.72)
+  if(!(unit>=3&&unit<Math.min(w,h)*.6))return
+  if(!points.some(p=>sampleLayer(mask,p.x,p.y)>64))return
+  ctx.save()
+  ctx.lineJoin=ctx.lineCap='round'
+  ctx.strokeStyle=ctx.fillStyle='white'
+  function trace(indices,width,solid=false){
+    ctx.beginPath()
+    for(const i of indices)ctx.lineTo(...xy[i])
+    if(solid){ctx.closePath();ctx.fill()}
+    ctx.lineWidth=Math.max(3,unit*width)
+    ctx.stroke()
+  }
+  trace([0,1,2,5,9,13,17],.32,true)
+  for(const i of [1,5,9,13,17])trace([i,i+1,i+2,i+3],i===1?.32:.235)
+  ctx.restore()
+}
 function subjectLayers(plan,brush){
   const last=masks.get(plan)
   if(last&&last.brush===brush)return last
@@ -45,6 +70,7 @@ function subjectLayers(plan,brush){
     for(let i=0;i<alpha.length;i++)pixels.data[4*i+3]=alpha[i]
     ctx.putImageData(pixels,0,0)
   }
+  for(const points of plan.fingers||[])retainHand(ctx,points,plan.mask)
   for(const mark of brush||[])drawMark(ctx,mark)
   // Restore the core of each detected face, including after a stray eraser stroke.
   ctx.fillStyle='white'
@@ -108,7 +134,7 @@ function themeControls(p){
   $('sceneSave').disabled=!ready||!available
   $('themeStatus').textContent=!p.scanned?'正在本机识别人物轮廓…':!ready?'未可靠分离人物，请换一张主体清晰的单人照':
     p.set&&!available?'布景尚未加载，请检查网络后刷新':
-    p.set?setName(p.set)+' · '+(p.demo?'样片已手工修边':'请检查帽子、手脚与衣袖'):'适合俯拍平躺照 · 默认保留原图人物'
+    p.set?setName(p.set)+' · '+(p.demo?'样片已手工修边':p.plan.fingers?.length?'已保护 '+p.plan.fingers.length+' 只手，请检查指尖':'未识别到手部，可点「补回手部与轮廓」'):'适合俯拍平躺照 · 默认保留原图人物'
   for(const button of $('sets').children){
     button.disabled=!ready||!plates[button.dataset.set]
     button.setAttribute('aria-pressed',button.dataset.set===p.set?.id)
@@ -157,8 +183,9 @@ $('maskEdit').onclick=()=>{
   const p=active
   if(!p?.set||!p.plan.mask)return
   show('修正人物轮廓',`<div id="brushTools"><button id="retain" aria-pressed="true">保留人物</button><button id="cut" aria-pressed="false">擦除背景</button></div>
+    <label><input type="checkbox" id="seeHands" checked> 透出原图，找回被遮挡的手指</label>
     <canvas id="brushPad"></canvas><label>笔刷大小 <input id="brushSize" type="range" min="1" max="18" value="5"></label>
-    <div id="brushTip">在帽子、衣袖处补画，松手预览。已识别的面部中心始终保留。</div>
+    <div id="brushTip">沿原图手指涂抹，关闭透视检查成片。</div>
     <div class="row"><button id="popMark">撤回一笔</button><button id="clearMarks">重置</button><button id="doneMarks">应用</button></div>`)
   const pad=$('brushPad'),src=bitmap(before,720)
   pad.width=src.width;pad.height=src.height
@@ -167,6 +194,9 @@ $('maskEdit').onclick=()=>{
   function repaint(){
     const pixels=src.getContext('2d').getImageData(0,0,src.width,src.height)
     ctx.putImageData(enhance(pixels,settings({...p,brush})),0,0)
+    if($('seeHands').checked){
+      ctx.globalAlpha=.6;ctx.drawImage(src,0,0);ctx.globalAlpha=1
+    }
     $('popMark').disabled=!brush.length
   }
   function mode(value){
@@ -174,6 +204,7 @@ $('maskEdit').onclick=()=>{
     $('retain').setAttribute('aria-pressed',value)
     $('cut').setAttribute('aria-pressed',!value)
   }
+  $('seeHands').onchange=repaint
   $('retain').onclick=()=>mode(true)
   $('cut').onclick=()=>mode(false)
   function point(e){
