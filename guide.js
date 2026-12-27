@@ -23,14 +23,16 @@ $('tips').onclick=()=>{
  <div id="examples"></div>
  <div class="row"><strong id="poseName"></strong><span id="poseNum"></span></div>
  <div id="view"><div class="example"></div><video muted playsinline autoplay hidden></video><canvas hidden></canvas><svg viewBox="0 0 100 100"></svg></div>
- <div id="steps"></div><div id="camStatus" role="status"></div>
+ <button id="voice" hidden>开启语音</button><div id="steps"></div><div id="camStatus" role="status"></div>
  <div id="buttons"><button id="back"></button><button class="primary" id="snap"></button></div>
  <button id="existing">已有照片，直接导入</button></div>`)
  const view=$('view'),video=view.querySelector('video'),shot=view.querySelector('canvas')
  const overlay=view.querySelector('svg'),sample=view.querySelector('.example')
- let stream,stage,request=0
+ let coach,stream,stage,request=0
  function stop(){
    request++
+   coach?.stop()
+   coach=null
    stream?.getTracks().forEach(track=>track.stop())
    stream=null
    video.srcObject=null
@@ -40,6 +42,8 @@ $('tips').onclick=()=>{
    const browse=mode==='browse',review=mode==='review'
    $('examples').hidden=$('ages').hidden=!browse
    $('existing').hidden=!browse
+   $('voice').hidden=mode!=='live'
+   $('steps').hidden=!browse
    sample.hidden=!browse
    video.hidden=browse||review
    shot.hidden=!review
@@ -74,18 +78,25 @@ $('tips').onclick=()=>{
    $('poseNum').textContent='AI 示范 · '+(i-base+1)+' / 6'
    overlay.innerHTML='<path d="M33 0V100 M67 0V100 M0 33H100 M0 67H100" opacity=".42"/>'+circles.map(([x,y,rx,ry])=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" stroke-dasharray="2 1"/>`).join('')
    $('steps').innerHTML=[place,angle,cue].map((v,k)=>'<div><span>'+['摆姿','机位','提示'][k]+'</span>'+v+'</div>').join('')
-   display('browse','相机仅在点「照着拍」后开启，照片留在本机。')
+   display('browse','点「照着拍」启用相机。允许方向传感器后可提示俯仰角，照片留在本机。')
  }
  async function start(){
    const token=++request
    display('waiting')
+   coach=createCoach(video,$('camStatus'),$('voice'))
+   if(typeof window.DeviceOrientationEvent?.requestPermission==='function'){
+     DeviceOrientationEvent.requestPermission().catch(()=>{})
+   }
    try{
      const result=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1920}},audio:false})
      if(token!==request||!dialog.open){result.getTracks().forEach(t=>t.stop());return}
      stream=result
      video.srcObject=result
      await video.play()
-     if(token===request)display('live','对齐虚线后拍照，辅助线不会保存。')
+     if(token===request){
+       display('live')
+       coach.start(index,poses[index][4])
+     }
    }catch{
      if(token!==request)return
      stop()

@@ -344,7 +344,7 @@ $('redo').onclick=()=>restore('redo','undo')
 $('power').oninput=e=>adjust({power:+e.target.value},true)
 $('power').onchange=()=>{if(active)active.dragging=false}
 $('reset').onclick=()=>adjust({power:0,style:'true',patches:[]})
-$('auto').onclick=()=>{adjust({power:75});$('slider').value=28;compare();}
+$('auto').onclick=()=>{adjust({power:95,style:active?.style==='true'?'natural':active?.style});$('slider').value=12;compare();}
 for(const id of styles)$(id).onclick=()=>adjust({style:id,power:active?.power||75})
 // Decode an original-pixel crop around the face or viewport centre. Include
 // one extra pixel at each edge for the same spatial filter as full export.

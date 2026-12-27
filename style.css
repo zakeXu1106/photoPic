@@ -145,3 +145,6 @@ button:disabled{opacity:.6}
 #existing{margin:auto;padding:6px}
 #buttons #snap{flex:2;height:46px}
 #buttons{position:sticky;bottom:-22px;background:#fffaf5;padding:6px 0}
+#voice{margin:8px auto;padding:9px 18px;background:#ffeadf;color:#a13c24;border-radius:22px}
+#voice:not([hidden])~#camStatus{font-size:16px;text-align:center;padding:10px;border-radius:12px;background:#f5eee6}
+#voice:not([hidden])~#camStatus.ready{background:#d9f2e2;color:#245038}

@@ -6,3 +6,4 @@ Only short-range face detection and general selfie segmentation are used.
 - @mediapipe/selfie_segmentation 0.1.1675465747 (selfie_segmentation*)
 
 Upstream https://github.com/google-ai-edge/mediapipe
+- @mediapipe/pose 0.5.1675469404 (pose*, lite landmark model)
