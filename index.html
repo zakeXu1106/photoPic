@@ -38,8 +38,10 @@
 <div id="faceNote"></div>
 <label id="spotRow" hidden><input type="checkbox" id="spot">淡化口周疑似奶渍或反光 · 建议放大核对</label>
 <button id="clutter" disabled>检查背景杂物</button><button id="lasso" disabled>手动圈选消除</button></div>
-<div class="row"><strong>精修风格</strong><button id="auto"><i data-i="magic"></i>一键精修</button></div>
-<div class="styles looks"><button id="true"><img alt="">真实还原</button><button class="selected" id="natural"><img alt="">清透自然</button><button id="cream"><img alt="">奶油柔光</button><button id="warm"><img alt="">暖阳纪念</button></div>
+<div class="row"><strong>专业摄影风格</strong><button id="auto"><i data-i="magic"></i>一键精修</button></div>
+<div id="lookNote" aria-live="polite"></div>
+<div id="libraryLooks" class="styles looks"></div>
+<div class="styles looks basics"><button id="true"><img alt="">真实还原</button><button class="selected" id="natural"><img alt="">清透自然</button><button id="cream"><img alt="">奶油柔光</button><button id="warm"><img alt="">暖阳纪念</button></div>
 <div class="row"><label for="power">精修强度</label><output id="amount"></output></div>
 <input type="range" id="power" value="75">
 <details id="fine"><summary>光色与人像微调</summary><div id="dials"></div><button id="zero">重置微调</button></details>

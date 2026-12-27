@@ -96,11 +96,29 @@ function bitmap(image,limit){
   c.getContext('2d').drawImage(image,0,0,c.width,c.height)
   return c
 }
-const styles=['true','natural','cream','warm']
+const collectionLooks={
+  baby:['奶油宝宝','柔和反差 · 暖白低饱和'],
+  air:['日系空气感','明亮青蓝 · 轻盈阴影'],
+  studio:['韩系儿童摄影','清亮粉调 · 通透高光'],
+  sun:['法式暖阳','琥珀高光 · 温暖浓郁'],
+  doc:['自然纪实','中性色彩 · 真实明暗'],
+  cinema:['旅行电影感','青橙分调 · 深邃暗部'],
+  woods:['森系户外','松绿阴影 · 柔和黄绿'],
+  mono:['高级黑白','全图去色 · 保留面部明暗层次']
+}
+for(const [id,[name]] of Object.entries(collectionLooks)){
+  const button=document.createElement('button')
+  button.id=id
+  const preview=new Image()
+  preview.alt=''
+  button.append(preview,name)
+  $('libraryLooks').append(button)
+}
+const styles=['true','natural','cream','warm',...Object.keys(collectionLooks)]
 function settings({power,plan,style,protect,fill,clean,blur,patches,tune}){
   // Avoid copying the entire blurred layer for every worker tile by default.
   const {mask,softened,candidates,...tone}=plan
-  if(clean||blur||tune.bg)tone.mask=mask
+  if(clean||blur||tune.bg||collectionLooks[style])tone.mask=mask
   if(blur)tone.softened=softened
   return {power,plan:tone,style,protect,fill,clean,blur,patches,tune}
 }
@@ -164,6 +182,7 @@ function render(){
   const {power,style,plan}=active
   $('power').value=power
   $('amount').value=power+'%'
+  $('lookNote').textContent=collectionLooks[style]?.join(' · ')||'基础风格 · '+$(style).textContent
   for(const id of styles){
     $(id).classList.toggle('selected',id===style)
     $(id).setAttribute('aria-pressed',id===style)
@@ -189,7 +208,7 @@ async function paint(){
     if($('protect').checked)actions.push('肤色保护')
     if($('blur').checked)actions.push('柔焦背景')
     if($('clean').checked)actions.push('背景净化')
-    if(active.style!=='true')actions.push({natural:'清透调色',warm:'暖色调',cream:'柔和反差'}[active.style])
+    if(active.style!=='true')actions.push(collectionLooks[active.style]?.[0]||{natural:'清透调色',warm:'暖色调',cream:'柔和反差'}[active.style])
     $('diagnosis').textContent=active.power?actions.join(' · ')||'光线均衡，保留原色':'已还原原图'
     if(active.patches.length)$('diagnosis').textContent=(active.power?$('diagnosis').textContent+' · ':'')+'清除杂物 '+active.patches.length+' 处'
     $('poster').disabled=!active.scanned||active.pending
@@ -250,7 +269,7 @@ function refreshStyles(photo){
     ctx.clearRect(0,0,tile.width,tile.height)
     ctx.drawImage(before,0,0,tile.width,tile.height)
     const pixels=ctx.getImageData(0,0,tile.width,tile.height)
-    ctx.putImageData(enhance(pixels,{...settings(photo),style,power:75}),0,0)
+    ctx.putImageData(enhance(pixels,{...settings({...photo,style}),power:75}),0,0)
     $(style).querySelector('img').src=tile.toDataURL()
   }
 }

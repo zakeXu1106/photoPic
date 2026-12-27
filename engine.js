@@ -117,6 +117,29 @@ function baseLight({cols,rows,values},u,v){
   return a+(b-a)*(y-t)
 }
 
+// Exposure, S-curve, saturation delta, shadow/highlight RGB, edge falloff.
+// Evaluate once per luminance level, independent of export tile size.
+const profiles={
+  baby:   [23,-24,-.44,[14,5,-3],[10,4,-10],0],
+  air:    [27,-12,-.18,[-26,11,23],[-14,7,13],0],
+  studio: [12, 10,-.13,[12,-6,9],[9,-4,6],0],
+  sun:    [ 6, 13, .16,[13,-6,-16],[30,9,-25],14],
+  doc:    [-3,  9, .05,[-2,-1,2],[2,1,-1],0],
+  cinema: [-20, 27,-.18,[-41,13,22],[26,4,-19],36],
+  woods:  [-6, 12,-.19,[-23,10,1],[-5,10,-17],17],
+  mono:   [ 1, 26,  0,[0,0,0],[0,0,0],12]
+}
+function gradeTable(profile){
+  const [lift,contrast,,low,high]=profile
+  const table=new Float32Array(256*4)
+  for(let y=0;y<256;y++){
+    const t=clamp((y-(profile===profiles.cinema?108:48))/158,0,1), mix=t*t*(3-2*t)
+    table[y*4]=lift+contrast*Math.tanh((y-125)/54)
+    for(let c=0;c<3;c++)table[y*4+c+1]=low[c]+mix*(high[c]-low[c])
+  }
+  return table
+}
+
 // Shared luminance curve preserves RGB differences. Taper at black/white.
 function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
   if(patches.length)repair(image,patches,originX,originY,fullWidth,fullHeight)
@@ -129,6 +152,7 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
   const even=tune.even??(auto?26:0)
   const softness=tune.smooth??(auto?18:0)
   const strength=power/75
+  const profile=profiles[style], grade=profile&&gradeTable(profile)
   const cream=style==='cream', warm=style==='warm'
   const natural=style==='natural'
   const tint=warm?[16,3,-13]:cream?[8,2,-4]:[0,0,0]
@@ -177,12 +201,23 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
         }
       }
     }
-    const skin=protect?face:0
+    // Soft chroma fallback for exposed hands and missed faces. A mesh or
+    // detector gives stronger protection regardless of the person's skin tone.
+    let skin=protect?face:0
+    if(profile&&protect){
+      const rg=src[i]-src[i+1], gb=src[i+1]-src[i+2]
+      const warmHue=clamp((rg-4)/18,0,1)*clamp((gb+10)/14,0,1)*
+        clamp((rg*2+8-gb)/18,0,1)*clamp((95-rg)/28,0,1)
+      const person=mask&&warmHue?sampleLayer(mask,u,v)/255:1
+      skin=Math.max(skin,.76*warmHue*person)
+    }
     // Use shared channel headroom on faces to prevent red highlights turning pale.
     const brightest=skin?Math.max(src[i],src[i+1],src[i+2]):0
     const darkest=skin?Math.min(src[i],src[i+1],src[i+2]):255
     const neutral=(curve[y*3]+curve[y*3+1]+curve[y*3+2])/3
     const envelope=4*y*(255-y)/65025
+    const gradeLight=grade?envelope*((1-.78*skin)*grade[y*4]+skin*4-
+      profile[5]*((u-.5)**2+(v-.5)**2)*2*(1-skin)):0
     const local=fill?light*envelope*clamp(1-Math.max(0,neutral)/65,.25,1):0
     // Restrict local contrast to modest differences. Suppress it on faces,
     // noisy frames and repaired regions where the analysis map is stale.
@@ -226,10 +261,16 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
       const color=(vivid+(tune.sat||0)/100)*(x-y)*(1-skin)*(1-background)*envelope
       const chroma=c===0?dr:c===2?db:-(54*dr+19*db)/183
       const denoise=noisy&&dermis&&interior?clamp((src[j-4]+src[j+4]+src[j-stride]+src[j+stride])*.25-x,-9,9)*.32*dermis:0
-      const delta=guarded+strength*(detail*(1-.9*skin)+local+quiet*(1-blend)+smooth+clarity+color+glow+faceLight+texture+lighting+chroma+denoise)
+      const split=grade?envelope*(1-skin)*(grade[y*4+c+1]+profile[2]*(x-y)):0
+      const delta=guarded+strength*(gradeLight+split+detail*(1-.9*skin)+local+quiet*(1-blend)+smooth+clarity+color+glow+faceLight+texture+lighting+chroma+denoise)
       const limit=delta>0?255-x:x
       const shared=delta>0?255-brightest:darkest
       data[j]=x+delta*Math.min(1,(limit+skin*(shared-limit))/Math.max(48,Math.abs(delta)))
+    }
+    // Keep silver prints neutral even at low nonzero adjustment strength.
+    if(style==='mono'){
+      const gray=luma(data,i)
+      data[i]=data[i+1]=data[i+2]=gray
     }
   }
   return image
