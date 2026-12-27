@@ -219,7 +219,7 @@ async function paint(){
     if(active.style!=='true')actions.push(collectionLooks[active.style]?.[0]||{natural:'清透调色',warm:'暖色调',cream:'柔和反差'}[active.style])
     $('diagnosis').textContent=active.power?actions.join(' · ')||'光线均衡，保留原色':'已还原原图'
     if(active.patches.length)$('diagnosis').textContent=(active.power?$('diagnosis').textContent+' · ':'')+'清除杂物 '+active.patches.length+' 处'
-    if(active.set&&active.plan.mask)$('diagnosis').textContent=sets[active.set.id]+' · '+(active.power?'人像精修':'保留原图人物')
+    if(active.set&&active.plan.mask)$('diagnosis').textContent=setName(active.set)+' · '+(active.power?'人像精修':'保留原图人物')
     $('poster').disabled=!active.scanned||active.pending
     if($('modal').open&&!$('form').hidden)drawCard()
   }catch{
@@ -583,7 +583,7 @@ function show(title,html=''){
   $('modal').showModal()
 }
 document.querySelector('.close').onclick=()=>$('modal').close()
-$('privacy').onclick=()=>show('照片留在你的设备上','照片与文字在本地处理，不上传、不训练。主动分享时由系统将成片交给你选择的应用。默认在本机浏览器自动保存原图与编辑，可在导入前关闭。清除项目和删除相册副本需分别操作，共用设备上的其他使用者也能访问。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，支持原尺寸 PNG、高清 JPEG 和长边最多 1600 像素的分享小图，不保留拍摄元数据。')
+$('privacy').onclick=()=>show('照片留在你的设备上','照片在浏览器本地处理。选择云端生成并确认后，会向 Puter 及其绘图服务发送布景描述和你填写的文字，不发送照片、姓名或人脸关键点。请勿在描述中输入个人信息。主动分享时由系统将成片交给你选择的应用。默认在本机浏览器自动保存原图与编辑，可在导入前关闭。清除项目和删除相册副本需分别操作，共用设备上的其他使用者也能访问。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，支持原尺寸 PNG、高清 JPEG 和长边最多 1600 像素的分享小图，不保留拍摄元数据。')
 function drawCard(){
   const ctx=card.getContext('2d')
   const green=$('layout').selectedIndex===1

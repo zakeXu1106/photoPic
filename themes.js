@@ -71,13 +71,14 @@ function recommendSet(plan){
   return 'honey'
 }
 function composeSet(plan,set,brush){
-  const plate=plates[set.id]
+  const plate=set.id==="creative"?newFrame(plan,set):plates[set.id]
   if(!plate)return null
   const {matte,shadow}=subjectLayers(plan,brush)
   const {values,cols}=plan.lightMap
   let balance=0
   for(let i=0;i<values.length;i++)balance+=values[i]*(i%cols<cols/2?1:-1)
   const side=balance>0?1:-1
+  if(set.id==='creative')return {plate,matte,shadow,flip:set.flip,side,light:set.light,edge:set.edge,fitted:true}
   // Score how much of each arrangement would be hidden by this subject.
   // Place the main prop on the clearer side and slide it out of crowded edges.
   const targets={honey:[[.09,.25,2],[.9,.16,1]],moon:[[.09,.21,2],[.92,.36,1]],berry:[[.1,.13,2],[.92,.25,1]]}
@@ -97,15 +98,17 @@ function composeSet(plan,set,brush){
 }
 function themeControls(p){
   const ready=p.scanned&&!p.pending&&!!p.plan.mask
+  creativeControls(p,ready)
+  const available=p.set?.id==='creative'?p.set.frame||props.naturalWidth:plates[p.set?.id]
   const name=recommendSet(p.plan)
   $('makePortrait').disabled=!ready||!plates[name]
   $('makePortrait').textContent=ready?'智能匹配 · '+sets[name]:'智能匹配布景'
   $('noSet').disabled=!p.set
   $('setTools').hidden=!ready||!p.set
-  $('sceneSave').disabled=!ready||!plates[p.set?.id]
+  $('sceneSave').disabled=!ready||!available
   $('themeStatus').textContent=!p.scanned?'正在本机识别人物轮廓…':!ready?'未可靠分离人物，请换一张主体清晰的单人照':
-    p.set&&!plates[p.set.id]?'布景尚未加载，请检查网络后刷新':
-    p.set?sets[p.set.id]+' · '+(p.demo?'样片已手工修边':'请检查帽子、手脚与衣袖'):'适合俯拍平躺照 · 默认保留原图人物'
+    p.set&&!available?'布景尚未加载，请检查网络后刷新':
+    p.set?setName(p.set)+' · '+(p.demo?'样片已手工修边':'请检查帽子、手脚与衣袖'):'适合俯拍平躺照 · 默认保留原图人物'
   for(const button of $('sets').children){
     button.disabled=!ready||!plates[button.dataset.set]
     button.setAttribute('aria-pressed',button.dataset.set===p.set?.id)
@@ -207,4 +210,9 @@ $('maskEdit').onclick=()=>{
   $('doneMarks').onclick=()=>{adjust({brush});$('modal').close()}
   $('modal').addEventListener('close',()=>$('info').replaceChildren(),{once:true})
   repaint()
+}
+
+function setName(set){
+  if(set.id!=='creative')return sets[set.id]
+  return (set.frame?'云端 · ':'本机 · ')+concepts[set.idea][0]
 }
