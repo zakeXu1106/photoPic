@@ -13,6 +13,8 @@ with sync_playwright() as pw:
  t.click('#createSet')
  t.wait_for_selector('#variants canvas')
  assert t.locator('#variants canvas').count()==4
+ assert 'AI 棚景' in t.locator('#variants button').first.inner_text()
+ assert '原版' in t.locator('#variants button').nth(1).inner_text()
  t.click('#variants button:first-child')
  t.wait_for_function('!drawing')
  print(t.evaluate('active.plan.profile'),flush=True)
@@ -24,7 +26,13 @@ with sync_playwright() as pw:
  }""")
  with t.expect_download() as d:t.click('#sceneSave')
  assert d.value.path().read_bytes()[:4]==b'\x89PNG'
- assert t.evaluate('!window.puter')
+ assert t.evaluate('active.set.stage && !window.puter')
+ t.select_option('#idea','twinkle')
+ t.click('#createSet')
+ t.click('#variants button:first-child')
+ t.wait_for_function("active.set?.idea==='twinkle'&&active.set.stage&&!drawing")
+ assert t.evaluate("after.toDataURL()!==before.toDataURL()")
+ open('/tmp/star.jpg','wb').write(base64.b64decode(t.evaluate("bitmap(after,400).toDataURL('image/jpeg',.95).split(',')[1]")))
  t.route('https://**/*',lambda r:r.abort())
  t.click('#online')
  t.click('#cloudStart')
