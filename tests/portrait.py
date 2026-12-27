@@ -12,6 +12,8 @@ with sync_playwright() as p:
     page.goto('http://localhost:8090')
     page.wait_for_function('active?.plan.mask && !drawing')
     assert page.evaluate('active.plan.faces.length') == 1
+    assert page.evaluate("active.plan.zones.count === 1 && active.plan.zones.eyes.alpha.some(Boolean)")
+    assert page.is_enabled("#dial-eyes") and page.is_enabled("#dial-bg")
     assert page.is_checked('#protect')
     page.check('#clean')
     page.click('#undo')

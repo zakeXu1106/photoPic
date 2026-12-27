@@ -100,7 +100,7 @@ const styles=['true','natural','cream','warm']
 function settings({power,plan,style,protect,fill,clean,blur,patches,tune}){
   // Avoid copying the entire blurred layer for every worker tile by default.
   const {mask,softened,candidates,...tone}=plan
-  if(clean||blur)tone.mask=mask
+  if(clean||blur||tune.bg)tone.mask=mask
   if(blur)tone.softened=softened
   return {power,plan:tone,style,protect,fill,clean,blur,patches,tune}
 }
@@ -124,12 +124,12 @@ function updatePortrait(){
     return
   }
   const {faces=[],mask}=active.plan
-  $('faceStatus').textContent=active.failed?'使用基础精修':faces.length?'检测到 '+faces.length+' 张脸':'未检测到清晰正脸'
+  $('faceStatus').textContent=active.failed?'使用基础精修':active.plan.zones?'精细分区 · '+active.plan.zones.count+' 张脸':faces.length?'检测到 '+faces.length+' 张脸':'未检测到清晰正脸'
   for(const id of controls){
-    $(id).disabled=!faces.length || ((id==='clean'||id==='blur')&&!mask) || (id==='fill'&&!faces.some(f=>f.lift))
+    $(id).disabled=!faces.length || ((id==='clean'||id==='blur')&&!mask) || (id==='fill'&&!active.plan.zones&&!faces.some(f=>f.lift))
     $(id).checked=!$(id).disabled && active[id] && active.power>0
   }
-  $('faceNote').textContent=active.failed?'设备或模型不可用，已关闭局部处理':!faces.length?'换一张光线充足、脸部清晰的照片试试':!mask?'未可靠分离背景，已保留原背景':(active.clean||active.blur)&&active.power?'可关闭背景效果检查发丝边缘':'仅在脸部偏暗时补光，不改变五官'
+  $('faceNote').textContent=active.failed?'设备或模型不可用，已关闭局部处理':!faces.length?'换一张光线充足、脸部清晰的照片试试':!mask?'未可靠分离背景，已保留原背景':(active.clean||active.blur)&&active.power?'可关闭背景效果检查发丝边缘':active.plan.zones?'分区柔肤保留眉眼与嘴唇，眼神光只增强已有反光':'当前使用基础人像补光'
 }
 for(const id of controls)$(id).onchange=()=>adjust({[id]:$(id).checked,power:active.power||75})
 

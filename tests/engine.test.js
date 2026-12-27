@@ -102,3 +102,20 @@ test('face dial lifts the detected region only',()=>{
   assert.ok(data[5050*4]>140)
   assert.equal(data[0],128)
 })
+test('mesh separates catchlights, opt-in spot correction and background light',()=>{
+  const {data,plan}=run(()=>165)
+  const layer=alpha=>({w:1,h:1,alpha:[alpha]})
+  plan.faces=[{x:.5,y:.5,w:.45,h:.45,mapped:true,lift:0,red:0,blue:0}]
+  plan.zones={eyes:layer(0),skin:layer(255),spots:layer(255)}
+  plan.mask=layer(0)
+  const render=tune=>enhance({width:100,height:100,data:data.slice()},{plan,style:'true',power:75,tune}).data
+  const center=5050*4
+  assert.equal(render({})[center],165)
+  assert.ok(render({spot:true})[center]<165)
+  assert.ok(render({bg:-45})[0]<165)
+  assert.equal(render({bg:-45})[center],165)
+  plan.zones.eyes=layer(255)
+  plan.zones.skin=layer(0)
+  assert.equal(render({spot:true})[center],165)
+  assert.ok(render({eyes:50})[center]>165)
+})

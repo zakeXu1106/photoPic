@@ -1,8 +1,8 @@
 'use strict'
-const dials={ev:'曝光',contrast:'对比度',high:'高光',dark:'阴影',temp:'色温',sat:'饱和度',face:'脸部明暗',smooth:'肤质柔化'}
+const dials={ev:'曝光',contrast:'对比度',high:'高光',dark:'阴影',temp:'色温',sat:'饱和度',face:'脸部明暗',smooth:'肤质柔化',eyes:'眼神光',even:'肤色均匀',bg:'背景明暗'}
 for(const [key,label] of Object.entries(dials)){
   const row=document.createElement('label')
-  row.innerHTML=label+'<input type="range" id="dial-'+key+'" min="'+(key==='smooth'?0:-50)+'" max="50" value="0"><output>0</output>'
+  row.innerHTML=label+'<input type="range" id="dial-'+key+'" min="'+(['smooth','eyes','even'].includes(key)?0:-50)+'" max="50" value="0"><output>0</output>'
   const input=row.querySelector('input')
   input.oninput=()=>adjust({tune:{...active.tune,[key]:+input.value},power:active.power||75},true)
   input.onchange=()=>{active.dragging=false}
@@ -12,12 +12,17 @@ $('zero').onclick=()=>adjust({tune:{}})
 function studioControls(photo){
   for(const key of Object.keys(dials)){
     const input=$('dial-'+key)
-    input.value=photo.tune[key]||0
+    const auto=photo.plan.zones&&photo.style!=='true'?{eyes:30,even:26,smooth:18}:{}
+    input.value=photo.tune[key]??auto[key]??0
     input.nextElementSibling.value=input.value
-    input.disabled=['face','smooth'].includes(key)&&!photo.plan.faces?.length
+    input.disabled=(['face','smooth'].includes(key)&&!photo.plan.faces?.length)||
+      (['eyes','even'].includes(key)&&!photo.plan.zones)||(key==='bg'&&!photo.plan.mask)
   }
+  $('spotRow').hidden=!photo.plan.zones?.spots
+  $('spot').checked=!!photo.tune.spot
   $('toBatch').textContent=photos.length>1?'同步到组图 · 批量导出 →':'进入选片与批量导出 →'
 }
+$('spot').onchange=()=>adjust({tune:{...active.tune,spot:$('spot').checked},power:active.power||75})
 const pages=[...document.querySelectorAll('[data-page]')]
 let busy=false
 function go(page){
@@ -90,7 +95,7 @@ $('sync').onclick=()=>{
     p.undo.push(edits(p))
     if(p.undo.length>30)p.undo.shift()
     p.redo=[]
-    Object.assign(p,recipe)
+    Object.assign(p,recipe,{tune:{...recipe.tune,spot:p.tune.spot}})
   }
   gallery()
   $('progress').textContent='已同步 '+targets.length+' 张。未打开过的照片会在导出时分析人像。'
