@@ -45,6 +45,7 @@ function retainHand(ctx,points,mask){
   const unit=Math.max(span,length*.72)
   if(!(unit>=3&&unit<Math.min(w,h)*.6))return
   if(!points.some(p=>sampleLayer(mask,p.x,p.y)>64))return
+  const curled=[8,12,16,20].filter(i=>Math.hypot(xy[i][0]-xy[0][0],xy[i][1]-xy[0][1])<1.32*length).length>=3
   ctx.save()
   ctx.lineJoin=ctx.lineCap='round'
   ctx.strokeStyle=ctx.fillStyle='white'
@@ -55,8 +56,8 @@ function retainHand(ctx,points,mask){
     ctx.lineWidth=Math.max(3,unit*width)
     ctx.stroke()
   }
-  trace([0,1,2,5,9,13,17],.32,true)
-  for(const i of [1,5,9,13,17])trace([i,i+1,i+2,i+3],i===1?.32:.235)
+  trace([0,1,2,5,9,13,17],curled?.48:.32,true)
+  for(const i of [1,5,9,13,17])trace([i,i+1,i+2,i+3],curled?.38:i===1?.32:.235)
   ctx.restore()
 }
 function subjectLayers(plan,brush){
@@ -71,6 +72,11 @@ function subjectLayers(plan,brush){
     ctx.putImageData(pixels,0,0)
   }
   for(const points of plan.fingers||[])retainHand(ctx,points,plan.mask)
+  if(!plan.demo&&plan.mask.bg){
+    const layer=ctx.getImageData(0,0,w,h)
+    for(let i=0;i<w*h;i++)if(plan.mask.bg[i]&&alpha[i]<120)layer.data[4*i+3]=0
+    ctx.putImageData(layer,0,0)
+  }
   for(const mark of brush||[])drawMark(ctx,mark)
   // Restore the core of each detected face, including after a stray eraser stroke.
   ctx.fillStyle='white'
@@ -146,7 +152,7 @@ function themeControls(p){
 }
 function chooseSet(id){
   if(!active?.plan.mask||!plates[id])return
-  adjust({set:{id,edge:0,light:0,flip:false,prior:active.set?.prior??active.power},power:0})
+  adjust({set:{id,edge:0,light:0,flip:false,prior:active.set?.prior??active.power},power:0,patches:[]})
   slider.value=0
   compare()
 }

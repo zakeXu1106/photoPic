@@ -271,3 +271,7 @@ html{scroll-padding-top:49dvh}
 #cloudBox textarea{display:block;border:1px solid var(--line);width:100%;border-radius:12px;padding:10px;font:inherit;margin-top:6px}
 #cloudStatus,#artText{font-size:13px;color:#825642;overflow-wrap:anywhere}
 #artText{max-height:19dvh;overflow:auto}
+#themeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#themeGrid button{display:grid;justify-items:center;font-size:13px;padding:4px 0 7px;gap:4px;background:#fff;border:1px solid #eadfd2}
+#themeGrid canvas{width:92%;border-radius:10px}
+#themeGrid [aria-pressed=true]{outline:2px solid #c25339}
