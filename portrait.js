@@ -1,4 +1,62 @@
 'use strict'
+// Grow only from confident foreground, along similar colours. The second
+// pass uses a shorter reach except inside detected hands and below the chin.
+function recoverSubject(pixels,mask,hands,faces){
+  const {w,h,alpha}=mask,n=w*h,d=pixels.data
+  if(w!==pixels.width||h!==pixels.height)return mask
+  const result=alpha.slice(),near=new Uint8Array(n)
+  function mark(x,y,rx,ry){
+    for(let j=Math.max(0,Math.floor(y-ry));j<=Math.min(h-1,y+ry);j++)
+      near.fill(1,j*w+Math.max(0,Math.floor(x-rx)),j*w+Math.min(w,Math.ceil(x+rx)))
+  }
+  for(const hand of hands){
+    const xs=hand.map(p=>p.x*w),ys=hand.map(p=>p.y*h)
+    const r=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*.42
+    for(const p of hand)mark(p.x*w,p.y*h,r,r)
+  }
+  for(const f of faces)mark(w*f.x,h*(f.y+.57*f.h),w*f.w*.49,h*f.h*.24)
+  // Reject colours repeatedly seen on the outer background. Otherwise
+  // a single stray segmentation pixel can spread into the whole backdrop.
+  const bg=new Uint8Array(n),samples=[]
+  for(let i=0;i<n;i+=3){
+    const x=i%w,y=Math.floor(i/w)
+    if(alpha[i]<16&&(x<4||x>=w-4||y<4||y>=h-4))samples.push(i*4)
+  }
+  if(samples.length>=40){
+    for(let i=0;i<n;i++){
+      if(alpha[i]>=195)continue
+      const k=i*4
+      let matches=0
+      for(let j=0;j<samples.length;j+=Math.ceil(samples.length/48)){
+        const t=samples[j]
+        if(Math.abs(d[k]-d[t])<17&&Math.abs(d[k+1]-d[t+1])<17&&Math.abs(d[k+2]-d[t+2])<17)matches++
+      }
+      if(matches>=10)bg[i]=1
+    }
+  }
+  const queue=new Int32Array(n),depth=new Uint16Array(n)
+  let tail=0
+  for(let i=0;i<n;i++)if(alpha[i]>=224){queue[tail++]=i;depth[i]=1}
+  const limit=Math.min(w,h)
+  const steps=[-1,1,-w,w]
+  for(let head=0;head<tail;head++){
+    const i=queue[head]
+    for(const step of steps){
+      const j=i+step
+      if(j<0||j>=n||depth[j]||bg[j]||Math.abs(i%w-j%w)>1)continue
+      const k=j*4,r=d[k],g=d[k+1],b=d[k+2]
+      const skin=r>g+9&&r>b+12&&g>b-12&&r-g<88&&r>65
+      const reach=near[j]&&skin ? .14 : alpha[j]>45 ? .028 : skin ? .035 : .006
+      if(depth[i]>limit*reach)continue
+      const delta=Math.max(Math.abs(r-d[4*i]),Math.abs(g-d[4*i+1]),Math.abs(b-d[4*i+2]))
+      if(delta>(alpha[j]>70?31:near[j]&&skin?24:12))continue
+      result[j]=255
+      depth[j]=depth[i]+1
+      queue[tail++]=j
+    }
+  }
+  return {w,h,alpha:result,bg}
+}
 // One inference at a time: each MediaPipe solution owns a single callback.
 const portraitEngine=(()=>{
   let queue=Promise.resolve(), detector, segmenter, mesh, hands
@@ -57,7 +115,7 @@ const portraitEngine=(()=>{
       if(mask&&faces.every(f=>mask.alpha[Math.floor(f.y*mask.h)*mask.w+Math.floor(f.x*mask.w)]>180)){
         let fingers=[]
         if(!skipHands)try{fingers=await detectHands(image)||[]}catch{}
-        return {faces,zones,mask,fingers,profile:describeFrame(pixels,mask,faces),candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
+        return {faces,zones,mask:recoverSubject(pixels,mask,fingers,faces),fingers,profile:describeFrame(pixels,mask,faces),candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
       }
     }catch{ /* Face corrections still work if segmentation is unavailable. */ }
     return {faces,zones}

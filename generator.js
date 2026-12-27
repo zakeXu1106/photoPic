@@ -142,6 +142,7 @@ function currentIdea(){return $('idea').value||active.plan.profile.idea}
 function creativeControls(p,ready){
   const f=p.plan.profile
   $('createSet').disabled=$('online').disabled=!ready||!f
+  for(const button of $('themeGrid').children)button.disabled=!ready||!f
   $('analysisText').textContent=f?[f.tone,f.pose,(f.side==='left'?'左':'右')+'侧留白较多'].join(' · '):'等待识别服装与构图'
   $('idea').options[0].textContent=f?'推荐 · '+concepts[f.idea][0]:'智能推荐'
 }
@@ -313,4 +314,24 @@ $('proofSheet').onclick=()=>{
   }
   $('saveSheet').onclick=()=>sheet.toBlob(blob=>{if(blob)downloadBlob(blob,'photoPic-compare.jpg')},'image/jpeg',.95)
   $('modal').addEventListener('close',()=>{sheet.width=0;input.value='';input.onchange=null},{once:true})
+}
+
+// Expose all six concepts, including on narrow screens.
+function markTheme(){
+  for(const button of $('themeGrid').children)
+    button.setAttribute('aria-pressed',button.dataset.idea===$('idea').value)
+}
+$('idea').addEventListener('change',markTheme)
+for(const [idea,[label,color,,toys]] of Object.entries(concepts)){
+  const button=document.createElement('button'),ctx=setCanvas(216,130)
+  button.disabled=$('createSet').disabled
+  button.dataset.idea=idea
+  ctx.fillStyle=color;ctx.fillRect(0,0,216,130)
+  props.decode().then(()=>{
+    const box=boxes[toys[0]],scale=116/Math.max(box[2],box[3])
+    ctx.drawImage(props,...box,108-box[2]*scale/2,65-box[3]*scale/2,box[2]*scale,box[3]*scale)
+  }).catch(()=>{})
+  button.append(ctx.canvas,label)
+  button.onclick=()=>{$('idea').value=idea;markTheme();$('createSet').click()}
+  $('themeGrid').append(button)
 }
