@@ -10,3 +10,4 @@ Face Mesh runs locally on detected faces, in addition to detection and segmentat
 Upstream https://github.com/google-ai-edge/mediapipe
 - @mediapipe/pose 0.5.1675469404 (pose*, lite landmark model)
 ZIP export: fflate 0.8.2 (MIT, see fflate-LICENSE).
+Puter.js 2.6.5, © Puter Technologies Inc., Apache-2.0. Unmodified @heyputer/puter.js dist/puter.cjs served as puter.js. Loaded only for optional online generation.

@@ -295,7 +295,7 @@ function enhance(image,options){
   for(let y=0;y<image.height;y++){
     const v=(originY+y+.5)/fullHeight
     const offset=v<propHeight?v*.49/propHeight:.49+(v-propHeight)*.51/(1-propHeight)
-    const by=clamp(offset*(1-verticalCrop)*h-.5,0,h-1),row=Math.floor(by),dy=by-row
+    const by=clamp((scene.fitted?v:offset*(1-verticalCrop))*h-.5,0,h-1),row=Math.floor(by),dy=by-row
     const down=row<h-1?w*4:0
     for(let x=0;x<image.width;x++){
       const u=(originX+x+.5)/fullWidth

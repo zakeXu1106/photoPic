@@ -108,7 +108,7 @@ $('sync').onclick=()=>{
     p.undo.push(edits(p))
     if(p.undo.length>30)p.undo.shift()
     p.redo=[]
-    Object.assign(p,recipe,{tune:{...recipe.tune,spot:p.tune.spot}})
+    Object.assign(p,recipe,{set:recipe.set?{...recipe.set,anchor:undefined}:null,tune:{...recipe.tune,spot:p.tune.spot}})
   }
   saveProject()
   gallery()

@@ -258,3 +258,16 @@ html{scroll-padding-top:49dvh}
 #brushTools button,#doneMarks,#clearMarks,#popMark{padding:10px;border-radius:18px;font-size:14px}
 #brushTools [aria-pressed=true],#doneMarks{background:#3c312d;color:white}
 #brushTip{font-size:13px;color:#795644;margin:10px auto}
+#creativePanel{background:#ffeee4;padding:13px;border-radius:18px}
+#analysisText,.providerNote,.classicTitle{color:#795748;font-size:13px;line-height:1.55}
+#idea,#online,#shuffle{display:block;width:100%;border-radius:14px;padding:11px 8px;margin:9px 0;background:white;font-size:14px}
+#online{background:#3a302c;color:white}
+.providerNote{text-align:center;font-size:12px}
+.classicTitle{margin-top:18px}
+#variants{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#variants button{display:grid;min-width:0;font-size:13px;gap:5px}
+#variants canvas,#cloudStatus canvas{width:100%;max-height:30dvh;object-fit:contain;border-radius:12px}
+#cloudBox{display:grid;gap:12px;font-size:14px;line-height:1.6}
+#cloudBox textarea{display:block;border:1px solid var(--line);width:100%;border-radius:12px;padding:10px;font:inherit;margin-top:6px}
+#cloudStatus,#artText{font-size:13px;color:#825642;overflow-wrap:anywhere}
+#artText{max-height:19dvh;overflow:auto}
