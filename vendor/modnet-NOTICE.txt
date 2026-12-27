@@ -1,0 +1,6 @@
+MODNet, Zhang et al., Is a Green Screen Really Necessary for Real-Time Portrait Matting?
+https://github.com/ZHKKKe/MODNet
+ONNX conversion Xenova/modnet, quantized weights distributed by sts-rmbg-modnet 1.0.0
+https://registry.npmjs.org/sts-rmbg-modnet/-/sts-rmbg-modnet-1.0.0.tgz
+Apache License 2.0 (see modnet-LICENSE).
+ONNX Runtime Web 1.20.1 WASM build, MIT (see ort-LICENSE).

@@ -259,7 +259,7 @@ async function select(photo){
   render()
   if(photo.scanned)return
   // Show the base edit immediately. Never attach a late result to a different photo.
-  photo.analysis??=portraitEngine(bitmap(image,512),photo.demo)
+  photo.analysis??=portraitEngine(bitmap(image,512),photo.demo,original)
   photo.analysis.then(result=>{
     if(!photos.includes(photo))return
     photo.failed=!result
