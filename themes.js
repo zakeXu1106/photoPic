@@ -45,6 +45,10 @@ function retainHand(ctx,points,mask){
   const unit=Math.max(span,length*.72)
   if(!(unit>=3&&unit<Math.min(w,h)*.6))return
   if(!points.some(p=>sampleLayer(mask,p.x,p.y)>64))return
+  // A solid stroke over a reliable open hand used to paint the original
+  // background back between fingers. Repair only missed joints.
+  const supported=i=>sampleLayer(mask,points[i].x,points[i].y)>145
+  if(mask.hd&&points.every((_,i)=>supported(i)))return
   const curled=[8,12,16,20].filter(i=>Math.hypot(xy[i][0]-xy[0][0],xy[i][1]-xy[0][1])<1.32*length).length>=3
   ctx.save()
   ctx.lineJoin=ctx.lineCap='round'
@@ -57,7 +61,10 @@ function retainHand(ctx,points,mask){
     ctx.stroke()
   }
   trace([0,1,2,5,9,13,17],curled?.48:.32,true)
-  for(const i of [1,5,9,13,17])trace([i,i+1,i+2,i+3],curled?.38:i===1?.32:.235)
+  for(const i of [1,5,9,13,17]){
+    if(mask.hd&&[i,i+1,i+2,i+3].every(supported))continue
+    trace([i,i+1,i+2,i+3],curled?.38:i===1?.32:.235)
+  }
   ctx.restore()
 }
 function subjectLayers(plan,brush){
