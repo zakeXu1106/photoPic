@@ -1,0 +1,210 @@
+'use strict'
+const sets={honey:'小熊与蜂蜜',moon:'月亮与云朵',berry:'草莓野餐'}
+const plates={}, masks=new WeakMap()
+function setCanvas(w,h){
+  const c=document.createElement('canvas')
+  c.width=w;c.height=h
+  return c.getContext('2d',{willReadFrequently:true})
+}
+// One manually refined outline for the bundled sample only. Uploaded photos
+// always start with their own segmentation, including reimports of demo.jpg.
+function demoOutline(ctx){
+  ctx.save()
+  ctx.scale(ctx.canvas.width/1254,ctx.canvas.height/1254)
+  ctx.fillStyle='white'
+  ctx.fill(new Path2D('M191 1254 L209 1192 Q76 1150 49 1020 Q24 910 113 829 Q210 712 361 659 Q314 573 311 470 Q302 384 342 279 Q248 208 290 108 Q325 16 423 12 Q502 15 511 103 Q640 51 759 103 Q788 2 894 26 Q988 42 986 174 Q984 238 909 276 Q967 493 883 668 Q995 685 1148 876 Q1233 966 1156 1102 Q1110 1175 1051 1197 L1063 1254Z'))
+  ctx.restore()
+}
+function alphaMap(ctx){
+  const {width:w,height:h}=ctx.canvas,d=ctx.getImageData(0,0,w,h).data
+  const alpha=new Uint8Array(w*h)
+  for(let i=0;i<alpha.length;i++)alpha[i]=d[4*i+3]
+  return {w,h,alpha}
+}
+function drawMark(ctx,s){
+  const {width:w,height:h}=ctx.canvas
+  ctx.save()
+  ctx.globalCompositeOperation=s.keep?'source-over':'destination-out'
+  ctx.lineWidth=s.size*w
+  ctx.lineCap=ctx.lineJoin='round'
+  ctx.strokeStyle='white'
+  ctx.beginPath()
+  ctx.moveTo(s.xy[0][0]*w,s.xy[0][1]*h)
+  for(const [x,y] of s.xy)ctx.lineTo(x*w,y*h)
+  ctx.stroke()
+  ctx.restore()
+}
+function subjectLayers(plan,brush){
+  const last=masks.get(plan)
+  if(last&&last.brush===brush)return last
+  const {w,h,alpha}=plan.mask
+  const ctx=setCanvas(w,h)
+  if(plan.demo)demoOutline(ctx)
+  else{
+    const pixels=ctx.createImageData(w,h)
+    for(let i=0;i<alpha.length;i++)pixels.data[4*i+3]=alpha[i]
+    ctx.putImageData(pixels,0,0)
+  }
+  for(const mark of brush||[])drawMark(ctx,mark)
+  // Restore the core of each detected face, including after a stray eraser stroke.
+  ctx.fillStyle='white'
+  for(const f of plan.faces||[]){
+    ctx.beginPath()
+    ctx.ellipse(w*f.x,h*f.y,.43*w*f.w,.43*h*f.h,0,0,2*Math.PI)
+    ctx.fill()
+  }
+  const soft=setCanvas(w,h)
+  soft.filter='blur(1.2px)'
+  soft.drawImage(ctx.canvas,0,0)
+  const matte=alphaMap(soft)
+  soft.clearRect(0,0,w,h)
+  soft.filter='blur('+Math.max(4,Math.min(w,h)*.023)+'px)'
+  soft.drawImage(ctx.canvas,0,0)
+  const result={brush,matte,shadow:alphaMap(soft)}
+  masks.set(plan,result)
+  return result
+}
+function recommendSet(plan){
+  const f=plan.faces?.[0]
+  if(f?.blink||plan.mid<100)return 'moon'
+  if(f?.smile||plan.gains[2]<-5)return 'berry'
+  return 'honey'
+}
+function composeSet(plan,set,brush){
+  const plate=plates[set.id]
+  if(!plate)return null
+  const {matte,shadow}=subjectLayers(plan,brush)
+  const {values,cols}=plan.lightMap
+  let balance=0
+  for(let i=0;i<values.length;i++)balance+=values[i]*(i%cols<cols/2?1:-1)
+  const side=balance>0?1:-1
+  // Score how much of each arrangement would be hidden by this subject.
+  // Place the main prop on the clearer side and slide it out of crowded edges.
+  const targets={honey:[[.09,.25,2],[.9,.16,1]],moon:[[.09,.21,2],[.92,.36,1]],berry:[[.1,.13,2],[.92,.25,1]]}
+  let mirror=false, crop=0, best=Infinity
+  for(const flipped of [false,true])for(const inset of [0,.025,.05]){
+    let cost=inset*3
+    for(const [x,y,weight] of targets[set.id]){
+      for(const dx of [-.055,0,.055])for(const dy of [-.07,0,.07]){
+        const pos=(x+dx-inset)/(1-2*inset)
+        cost+=weight*sampleLayer(matte,flipped?1-pos:pos,y+dy)/255
+      }
+    }
+    if(cost<best){best=cost;mirror=flipped;crop=inset}
+  }
+  return {plate,matte,shadow,side,crop,edge:set.edge,flip:mirror!==set.flip,
+    light:set.light+clamp((plan.mid-150)*.19,-18,15)}
+}
+function themeControls(p){
+  const ready=p.scanned&&!p.pending&&!!p.plan.mask
+  const name=recommendSet(p.plan)
+  $('makePortrait').disabled=!ready||!plates[name]
+  $('makePortrait').textContent=ready?'智能匹配 · '+sets[name]:'智能匹配布景'
+  $('noSet').disabled=!p.set
+  $('setTools').hidden=!ready||!p.set
+  $('sceneSave').disabled=!ready||!plates[p.set?.id]
+  $('themeStatus').textContent=!p.scanned?'正在本机识别人物轮廓…':!ready?'未可靠分离人物，请换一张主体清晰的单人照':
+    p.set&&!plates[p.set.id]?'布景尚未加载，请检查网络后刷新':
+    p.set?sets[p.set.id]+' · '+(p.demo?'样片已手工修边':'请检查帽子、手脚与衣袖'):'适合俯拍平躺照 · 默认保留原图人物'
+  for(const button of $('sets').children){
+    button.disabled=!ready||!plates[button.dataset.set]
+    button.setAttribute('aria-pressed',button.dataset.set===p.set?.id)
+  }
+  if(p.set){
+    $('setLight').value=p.set.light
+    $('setEdge').value=p.set.edge
+  }
+}
+function chooseSet(id){
+  if(!active?.plan.mask||!plates[id])return
+  adjust({set:{id,edge:0,light:0,flip:false,prior:active.set?.prior??active.power},power:0})
+  slider.value=0
+  compare()
+}
+for(const [id,title] of Object.entries(sets)){
+  const button=document.createElement('button'),pic=new Image()
+  button.dataset.set=id
+  button.disabled=true
+  pic.alt=''
+  button.append(pic,title)
+  $('sets').append(button)
+  button.onclick=()=>chooseSet(id)
+  pic.onload=()=>{
+    const ctx=setCanvas(pic.naturalWidth,pic.naturalHeight)
+    ctx.drawImage(pic,0,0)
+    plates[id]=ctx.getImageData(0,0,pic.naturalWidth,pic.naturalHeight)
+    if(active){
+      themeControls(active)
+      if(active.set?.id===id)render()
+    }
+  }
+  pic.onerror=()=>button.textContent=title+' · 加载失败'
+  pic.src='themes/'+id+'.jpg'
+}
+$('makePortrait').onclick=()=>chooseSet(recommendSet(active.plan))
+$('noSet').onclick=()=>adjust({set:null,power:active.power||active.set?.prior||0})
+$('sceneSave').onclick=()=>$('save').click()
+$('flipSet').onclick=()=>adjust({set:{...active.set,flip:!active.set.flip}})
+for(const [id,key] of [['setLight','light'],['setEdge','edge']]){
+  $(id).oninput=e=>adjust({set:{...active.set,[key]:+e.target.value}},true)
+  $(id).onchange=()=>{active.dragging=false;saveProject()}
+}
+
+$('maskEdit').onclick=()=>{
+  const p=active
+  if(!p?.set||!p.plan.mask)return
+  show('修正人物轮廓',`<div id="brushTools"><button id="retain" aria-pressed="true">保留人物</button><button id="cut" aria-pressed="false">擦除背景</button></div>
+    <canvas id="brushPad"></canvas><label>笔刷大小 <input id="brushSize" type="range" min="1" max="18" value="5"></label>
+    <div id="brushTip">在帽子、衣袖处补画，松手预览。已识别的面部中心始终保留。</div>
+    <div class="row"><button id="popMark">撤回一笔</button><button id="clearMarks">重置</button><button id="doneMarks">应用</button></div>`)
+  const pad=$('brushPad'),src=bitmap(before,720)
+  pad.width=src.width;pad.height=src.height
+  const ctx=pad.getContext('2d')
+  let brush=p.brush||[], keep=true, draft=null
+  function repaint(){
+    const pixels=src.getContext('2d').getImageData(0,0,src.width,src.height)
+    ctx.putImageData(enhance(pixels,settings({...p,brush})),0,0)
+    $('popMark').disabled=!brush.length
+  }
+  function mode(value){
+    keep=value
+    $('retain').setAttribute('aria-pressed',value)
+    $('cut').setAttribute('aria-pressed',!value)
+  }
+  $('retain').onclick=()=>mode(true)
+  $('cut').onclick=()=>mode(false)
+  function point(e){
+    const r=pad.getBoundingClientRect()
+    return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]
+  }
+  pad.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return
+    pad.setPointerCapture(e.pointerId)
+    draft={keep,size:+$('brushSize').value/100,xy:[point(e)]}
+    ctx.strokeStyle=keep?'#38e3ae99':'#ff654499'
+    ctx.lineWidth=draft.size*pad.width
+    ctx.lineCap='round'
+  }
+  pad.onpointermove=e=>{
+    if(!draft||!e.isPrimary)return
+    const [x,y]=draft.xy.at(-1),[u,v]=point(e)
+    ctx.beginPath()
+    ctx.moveTo(x*pad.width,y*pad.height)
+    ctx.lineTo(u*pad.width,v*pad.height)
+    ctx.stroke()
+    draft.xy.push([u,v])
+  }
+  pad.onpointerup=e=>{
+    if(!draft||!e.isPrimary)return
+    draft.xy.push(point(e))
+    brush=[...brush,draft]
+    draft=null
+    repaint()
+  }
+  pad.onpointercancel=()=>{draft=null;repaint()}
+  $('clearMarks').onclick=()=>{brush=[];repaint()}
+  $('popMark').onclick=()=>{brush=brush.slice(0,-1);repaint()}
+  $('doneMarks').onclick=()=>{adjust({brush});$('modal').close()}
+  $('modal').addEventListener('close',()=>$('info').replaceChildren(),{once:true})
+  repaint()
+}

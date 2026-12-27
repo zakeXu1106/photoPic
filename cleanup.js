@@ -95,8 +95,10 @@ if(typeof module!=='undefined')module.exports={findClutter,repair}
 
 // Rasterize only the lasso bounds. The same alpha and fill samples are reused
 // for preview, detail crops and individual full-resolution export strips.
-function lassoPatch(canvas,points,{mask,faces}){
-  if(!mask||!faces?.length)throw Error('无法确认人物边界，已保留原图')
+function lassoPatch(canvas,points,{mask,faces=[]},allowPeople=false){
+  // No segmentation on landscapes. Keep any detected face guards active.
+  mask??={w:1,h:1,alpha:[0]}
+  let touchesPerson=false
   if(points.length<3)throw Error('请沿杂物边缘画一个圈')
   const {width:w,height:h}=canvas
   const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
@@ -133,11 +135,14 @@ function lassoPatch(canvas,points,{mask,faces}){
     const top=Math.max(0,y-5)*pitch,bottom=Math.min(mask.h,y+6)*pitch
     if(sum[bottom+right]-sum[top+right]-sum[bottom+left]+sum[top+left] ||
        faces.some(f=>Math.abs(u-f.x)<f.w && Math.abs(v-f.y)<f.h))
-      throw Error('选区靠近人物，请避开脸部、手脚和支撑物')
+    {
+      if(!allowPeople)throw Error('选区靠近人物。若要移除小路人，勾选上方选项后重新画圈。')
+      touchesPerson=true
+    }
     selected.push(i)
   }
   if(selected.length<20)throw Error('选区太小，请完整圈住杂物')
-  if(selected.length>w*h*.035)throw Error('请缩小范围，每次只圈一件小杂物')
+  if(selected.length>w*h*.035)throw Error('请缩小范围，每次只圈一个小目标（不超过画面 3.5%）')
   // Interpolate from unselected pixels at both ends of each horizontal
   // and vertical span. Concave shapes may have multiple spans per row.
   const source=canvas.getContext('2d').getImageData(l,t,width,height).data
@@ -157,5 +162,5 @@ function lassoPatch(canvas,points,{mask,faces}){
       }
     }
   }
-  return {manual:true,l,t,r,b,w,h,pixels}
+  return {manual:true,touchesPerson,l,t,r,b,w,h,pixels}
 }

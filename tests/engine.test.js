@@ -134,3 +134,16 @@ test('seven color profiles retain both face tones and separate the background',(
   }
   assert.equal(colors.size,7)
 })
+test('scene composite preserves the subject at zero retouch, matches tiled export',()=>{
+  const {image,options}=portrait()
+  const layer=values=>({w:3,h:1,alpha:Uint8Array.from(values)})
+  const scene={matte:layer([0,255,0]),shadow:layer([0,0,0]),edge:0,light:0,side:1,flip:false,
+    plate:{width:1,height:2,data:new Uint8ClampedArray([30,90,120,255,50,160,210,255])}}
+  const opts={...options,power:0,scene}
+  const result=enhance(structuredClone(image),opts)
+  assert.deepEqual(result.data.slice(200,204),image.data.slice(200,204))
+  assert.notEqual(result.data[0],image.data[0])
+  const strip={width:100,height:20,data:image.data.slice(400*40,400*60)}
+  enhance(strip,{...opts,originY:40,fullHeight:100})
+  assert.deepEqual(strip.data,result.data.slice(400*40,400*60))
+})

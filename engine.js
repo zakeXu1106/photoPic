@@ -141,7 +141,7 @@ function gradeTable(profile){
 }
 
 // Shared luminance curve preserves RGB differences. Taper at black/white.
-function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
+function retouch(image,{plan,style,power,tune={},patches=[],protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
   if(patches.length)repair(image,patches,originX,originY,fullWidth,fullHeight)
   if(!power)return image
   const {data,width}=image
@@ -276,3 +276,46 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
   return image
 }
 if(typeof module!=='undefined')module.exports={diagnose,enhance,measureFaces}
+
+
+// The subject is never warped. Sample only the set, in normalized full-frame
+// coordinates, so zoom crops, export strips and previews share the same matte.
+function enhance(image,options){
+  retouch(image,options)
+  const {scene,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}=options
+  if(!scene)return image
+  const {matte,shadow,plate,flip,light,side,edge,crop=0}=scene
+  const {width:w,height:h,data:d}=plate
+  const pixels=image.data
+  // Leave circular props round on portrait frames. Extend the lower,
+  // prop-free textile instead of stretching the moon or teddy bear.
+  const aspect=fullWidth/fullHeight
+  const propHeight=.49*Math.min(1,aspect)
+  const verticalCrop=Math.min(.45,Math.max(0,1-1/aspect))
+  for(let y=0;y<image.height;y++){
+    const v=(originY+y+.5)/fullHeight
+    const offset=v<propHeight?v*.49/propHeight:.49+(v-propHeight)*.51/(1-propHeight)
+    const by=clamp(offset*(1-verticalCrop)*h-.5,0,h-1),row=Math.floor(by),dy=by-row
+    const down=row<h-1?w*4:0
+    for(let x=0;x<image.width;x++){
+      const u=(originX+x+.5)/fullWidth
+      const t=clamp((sampleLayer(matte,u,v)+edge-68)/124,0,1)
+      if(t===1)continue
+      const a=t*t*(3-2*t)
+      const bx=clamp((crop+(flip?1-u:u)*(1-2*crop))*w-.5,0,w-1),col=Math.floor(bx),dx=bx-col
+      const right=col<w-1?4:0
+      const shade=1-.46*sampleLayer(shadow,clamp(u-side*.008,0,1),Math.max(0,v-.011))/255
+      const j=4*(row*w+col),i=4*(y*image.width+x)
+      for(let c=0;c<3;c++){
+        const k=j+c
+        const top=d[k]+dx*(d[k+right]-d[k])
+        const bottom=d[k+down]+dx*(d[k+down+right]-d[k+down])
+        const value=(top+dy*(bottom-top))*shade+light+side*(.5-u)*11
+        pixels[i+c]=pixels[i+c]*a+(1-a)*clamp(value,0,255)
+      }
+      pixels[i+3]=255
+      if(options.style==='mono'&&options.power)pixels[i]=pixels[i+1]=pixels[i+2]=luma(pixels,i)
+    }
+  }
+  return image
+}

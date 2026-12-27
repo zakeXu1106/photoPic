@@ -102,8 +102,8 @@ for(const id of ['all','none'])$(id).onclick=()=>{
 }
 $('sync').onclick=()=>{
   const targets=photos.filter(p=>p!==active&&p.picked)
-  if(!targets.length||!confirm('将风格、强度、光色和人像设置同步到 '+targets.length+' 张照片？每张的杂物选区单独保留，可逐张撤销。'))return
-  const {patches,...recipe}=edits(active)
+  if(!targets.length||!confirm('将风格、强度、光色和人像设置同步到 '+targets.length+' 张照片？主题布景会同步，每张的轮廓修正和杂物选区单独保留，可逐张撤销。'))return
+  const {patches,brush,...recipe}=edits(active)
   for(const p of targets){
     p.undo.push(edits(p))
     if(p.undo.length>30)p.undo.shift()
