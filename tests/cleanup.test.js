@@ -54,3 +54,20 @@ test('repair is selective and agrees across crop and tile origins',()=>{
     }
   }
 })
+
+test('freehand repair preserves the unselected area inside its bounding box at export scale',()=>{
+  const pixels=new Uint8ClampedArray(3*3*4)
+  for(const i of [1,3,4,5,7])pixels.set([180,140,100,255],i*4)
+  const patch={manual:true,l:1,t:1,r:4,b:4,w:5,h:5,pixels}
+  const data=new Uint8ClampedArray(10*10*4).fill(55)
+  repair({data,width:10,height:10},[patch],0,0,10,10)
+  assert.equal(data[4*(2*10+2)],55)
+  assert.equal(data[4*(4*10+4)],180)
+  assert.equal(data[4*(4*10+4)+3],55)
+  const tile={width:6,height:3,data:new Uint8ClampedArray(6*3*4).fill(55)}
+  repair(tile,[patch],2,4,10,10)
+  for(let y=0;y<3;y++){
+    const start=4*((4+y)*10+2)
+    assert.deepEqual(tile.data.slice(y*24,(y+1)*24),data.slice(start,start+24))
+  }
+})

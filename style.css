@@ -122,3 +122,9 @@ button:disabled{opacity:.6}
 #confirmBar{position:sticky;bottom:-22px;display:flex;gap:12px;padding:12px 0;background:#fffaf5}
 #keep{min-width:28%}
 #spotMap{display:block;max-width:100%;max-height:25dvh;margin:0 auto 12px;border-radius:14px}
+#lasso{margin:8px auto 0;width:100%;padding:12px;border:1px solid #efad94;border-radius:14px;color:#a13c24}
+#trace{display:block;max-width:100%;max-height:52dvh;margin:auto;touch-action:none;cursor:crosshair;user-select:none;-webkit-touch-callout:none}
+#traceHint{min-height:4.4em;line-height:1.5;font-size:14px;color:#795743;padding:10px 0}
+#traceControls{display:flex;gap:6px}
+#traceControls button{flex:1;font-size:13px;min-height:46px}
+#restoreManual{margin:12px auto;color:#a13c24;padding:8px}

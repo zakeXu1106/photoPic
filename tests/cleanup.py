@@ -37,10 +37,46 @@ with sync_playwright() as p:
     assert t.evaluate('active.patches.length')==0
     t.click('#redo')
     t.wait_for_function("!drawing")
+    # Circle the right-hand spot on a mobile viewport. The middle of the
+    # sample should be rejected by the real face/foreground safety mask.
+    session=t.context.new_cdp_session(t)
+    def circle(x,y,r):
+        from math import cos,sin,pi
+        box=t.locator('#trace').bounding_box()
+        for i in range(25):
+            a=i*pi/12
+            pt={'x':box['x']+box['width']*(x+r*cos(a))/2048,
+                'y':box['y']+box['height']*(y+r*sin(a))/2048}
+            session.send('Input.dispatchTouchEvent',{'type':'touchStart' if i==0 else 'touchMove','touchPoints':[pt]})
+        session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+        t.wait_for_timeout(100)
+    t.click('#lasso')
+    circle(1024,990,70)
+    assert t.is_disabled('#accept') and '人物' in t.inner_text('#traceHint'), t.inner_text('#traceHint')
+    circle(1896,512,55)
+    assert t.is_enabled('#accept'),t.inner_text('#traceHint')
+    t.click('#inspect')
+    assert t.is_disabled('#accept')
+    t.click('.close')
+    assert t.evaluate('active.patches.length')==1
+    t.click('#lasso')
+    circle(1896,512,55)
+    t.click('#accept')
+    t.wait_for_function('!drawing')
+    assert t.evaluate('active.patches.length')==2
+    t.click('#lasso')
+    t.click('#restoreManual')
+    assert t.evaluate('active.patches.length===1 && !active.patches[0].manual')
+    t.click('#undo')
+    t.click('#clutter')
+    t.locator('#choices input').first.uncheck()
+    t.click('#apply')
+    t.wait_for_function('!drawing')
+    assert t.evaluate('active.patches.length===1 && active.patches[0].manual')
     with t.expect_download() as d:t.click('#save')
     t.set_input_files('#files',d.value.path())
     t.wait_for_function('active?.url && !importing && active.scanned && !drawing')
     colors=t.evaluate("""()=>[132,1896].map(x=>before.getContext('2d').getImageData(x*1280/2048,322,1,1).data[0])""")
-    assert colors[0]>200 and colors[1]<70,colors
+    assert colors[0]<70 and colors[1]>200,colors
     assert not errors,errors
     print('PASS: candidate selection, cancel, undo, redo and selective PNG export')

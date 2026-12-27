@@ -107,11 +107,13 @@ function settings({power,plan,style,protect,fill,clean,blur,patches}){
 const controls=['protect','fill','clean','blur']
 function updatePortrait(){
   const count=active.plan.candidates?.length||0
+  const automatic=active.patches.filter(p=>!p.manual).length
+  $('lasso').disabled=active.pending||!active.scanned||!active.plan.mask
   $('clutter').disabled=!count||active.pending
   let label='未发现适合清除的小杂物'
   if(!active.scanned)label='正在检查背景…'
   else if(!active.plan.mask)label='人物边界不明确，已跳过杂物检测'
-  else if(active.patches.length)label='已清除 '+active.patches.length+' 处 · 重新选择'
+  else if(automatic)label='已清除 '+automatic+' 处 · 重新选择'
   else if(count)label='发现 '+count+' 处疑似杂物 · 查看对比'
   $('clutter').textContent=label
   $('save').disabled=$('share').disabled=$('detail').disabled=!active.scanned || active.pending
@@ -202,7 +204,7 @@ async function select(photo){
   const request=++selection
   if(active)active.pending=true
   $('share').disabled=$('save').disabled=true
-  $('clutter').disabled=$('poster').disabled=$('detail').disabled=true
+  $('lasso').disabled=$('clutter').disabled=$('poster').disabled=$('detail').disabled=true
   const image=new Image()
   image.src=photo.url
   try{await image.decode()}catch(error){
@@ -385,7 +387,9 @@ $('detail').onclick=async()=>{
 $('clutter').onclick=()=>{
   const photo=active
   if(!photo?.plan.candidates?.length)return
-  const draft=new Set(photo.patches)
+  const manual=photo.patches.filter(p=>p.manual)
+  const automatic=photo.patches.filter(p=>!p.manual)
+  const draft=new Set(automatic)
   show('检查背景杂物','<p>对比左侧原状和右侧清除预览。请保留玩具、纪念道具和支撑物。仅勾选想清除的区域。</p><div id="choices"></div><div id="confirmBar"><button id="keep">取消</button><button class="primary" id="apply"></button></div>')
   const apply=$('apply')
   const map=bitmap(before,650)
@@ -409,8 +413,8 @@ $('clutter').onclick=()=>{
   })
   $('info').prepend(map)
   function update(){
-    apply.disabled=draft.size===photo.patches.length&&photo.patches.every(p=>draft.has(p))
-    apply.textContent=draft.size?'确认清除 '+draft.size+' 处':'恢复全部'
+    apply.disabled=draft.size===automatic.length&&automatic.every(p=>draft.has(p))
+    apply.textContent=draft.size?'确认清除 '+draft.size+' 处':'恢复自动清除项'
   }
   photo.plan.candidates.forEach((patch,index)=>{
     const {l,r,t,b,w,h}=patch
@@ -435,7 +439,7 @@ $('clutter').onclick=()=>{
       const canvas=document.createElement('canvas')
       canvas.width=width;canvas.height=height
       const pixels=before.getContext('2d').getImageData(left,top,width,height)
-      const result=enhance(pixels,{...settings(photo),patches:remove?[patch]:[],
+      const result=enhance(pixels,{...settings(photo),patches:remove?[patch,...manual]:manual,
         originX:left,originY:top,fullWidth:before.width,fullHeight:before.height})
       canvas.getContext('2d').putImageData(result,0,0)
       canvas.setAttribute('aria-label',remove?'清除后':'清除前')
@@ -447,7 +451,7 @@ $('clutter').onclick=()=>{
   update()
   $('keep').onclick=()=>$('modal').close()
   apply.onclick=()=>{
-    if(active===photo){adjust({patches:[...draft]});refreshStyles(photo)}
+    if(active===photo){adjust({patches:[...draft,...manual]});refreshStyles(photo)}
     $('modal').close()
   }
   $('modal').addEventListener('close',()=>$('info').replaceChildren(),{once:true})

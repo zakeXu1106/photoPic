@@ -65,12 +65,22 @@ function findClutter({width:w,height:h,data},faces,mask){
 
 function repair(image,patches,originX,originY,fullWidth,fullHeight){
   const {width,height,data}=image
-  for(const {l,t,r,b,w,h,corners:q} of patches){
+  for(const {l,t,r,b,w,h,corners:q,pixels} of patches){
     const sx=w/fullWidth,sy=h/fullHeight
     const x0=Math.max(0,Math.floor(l/sx)-originX),x1=Math.min(width,Math.ceil(r/sx)-originX)
     const y0=Math.max(0,Math.floor(t/sy)-originY),y1=Math.min(height,Math.ceil(b/sy)-originY)
     for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
       const a=(x+originX+.5)*sx-l,d=(y+originY+.5)*sy-t
+      if(pixels){
+        const col=Math.floor(a),row=Math.floor(d)
+        if(col<0||row<0||col>=r-l||row>=b-t)continue
+        const i=4*(row*(r-l)+col)
+        for(let c=0;c<3;c++){
+          const j=4*(y*width+x)+c
+          data[j]+=(pixels[i+c]-data[j])*pixels[i+3]/255
+        }
+        continue
+      }
       const u=a/(r-l),v=d/(b-t)
       const weight=Math.min(1,Math.max(0,Math.min(a,d,r-l-a,b-t-d)/2.5))
       for(let c=0;c<3;c++){
@@ -82,3 +92,70 @@ function repair(image,patches,originX,originY,fullWidth,fullHeight){
   }
 }
 if(typeof module!=='undefined')module.exports={findClutter,repair}
+
+// Rasterize only the lasso bounds. The same alpha and fill samples are reused
+// for preview, detail crops and individual full-resolution export strips.
+function lassoPatch(canvas,points,{mask,faces}){
+  if(!mask||!faces?.length)throw Error('无法确认人物边界，已保留原图')
+  if(points.length<3)throw Error('请沿杂物边缘画一个圈')
+  const {width:w,height:h}=canvas
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
+  const l=Math.floor(Math.min(...xs))-2,t=Math.floor(Math.min(...ys))-2
+  const r=Math.ceil(Math.max(...xs))+2,b=Math.ceil(Math.max(...ys))+2
+  const width=r-l,height=b-t
+  if(l<0||t<0||r>w||b>h)throw Error('请在照片边缘留一点空隙')
+  if(width*height>w*h*.09)throw Error('范围过大，请分次圈选小杂物')
+  const stencil=document.createElement('canvas')
+  stencil.width=width;stencil.height=height
+  const pen=stencil.getContext('2d')
+  pen.beginPath()
+  for(const p of points)pen.lineTo(p.x-l,p.y-t)
+  pen.closePath()
+  pen.fill('evenodd')
+  const pixels=pen.getImageData(0,0,width,height).data
+  const selected=[]
+  const stride=width*4
+  // Integral image makes the safety margin independent of lasso complexity.
+  const pitch=mask.w+1
+  const sum=new Uint32Array(pitch*(mask.h+1))
+  for(let y=0;y<mask.h;y++){
+    let row=0
+    for(let x=0;x<mask.w;x++){
+      if(mask.alpha[y*mask.w+x]>24)row++
+      sum[(y+1)*pitch+x+1]=sum[y*pitch+x+1]+row
+    }
+  }
+  for(let i=0;i<pixels.length;i+=4){
+    if(!pixels[i+3])continue
+    const u=(l+(i/4)%width+.5)/w,v=(t+Math.floor(i/stride)+.5)/h
+    const x=Math.floor(u*mask.w),y=Math.floor(v*mask.h)
+    const left=Math.max(0,x-5),right=Math.min(mask.w,x+6)
+    const top=Math.max(0,y-5)*pitch,bottom=Math.min(mask.h,y+6)*pitch
+    if(sum[bottom+right]-sum[top+right]-sum[bottom+left]+sum[top+left] ||
+       faces.some(f=>Math.abs(u-f.x)<f.w && Math.abs(v-f.y)<f.h))
+      throw Error('选区靠近人物，请避开脸部、手脚和支撑物')
+    selected.push(i)
+  }
+  if(selected.length<20)throw Error('选区太小，请完整圈住杂物')
+  if(selected.length>w*h*.035)throw Error('请缩小范围，每次只圈一件小杂物')
+  // Interpolate from unselected pixels at both ends of each horizontal
+  // and vertical span. Concave shapes may have multiple spans per row.
+  const source=canvas.getContext('2d').getImageData(l,t,width,height).data
+  const weights=new Float32Array(width*height)
+  for(const step of [4,stride]){
+    for(const i of selected){
+      if(pixels[i-step+3])continue
+      let end=i
+      while(pixels[end+3])end+=step
+      for(let j=i;j<end;j+=step){
+        const a=step/(j-i+step), z=step/(end-j)
+        const prior=weights[j/4]
+        for(let c=0;c<3;c++){
+          pixels[j+c]=(prior*pixels[j+c]+a*source[i-step+c]+z*source[end+c])/(prior+a+z)
+        }
+        weights[j/4]=prior+a+z
+      }
+    }
+  }
+  return {manual:true,l,t,r,b,w,h,pixels}
+}
