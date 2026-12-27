@@ -1,4 +1,44 @@
 'use strict'
+// Follow light fabric connected to a confident crown. Never grow from
+// isolated white print on the bedding or across a large pale wall.
+function recoverBrim(data,mask,faces,result,bg){
+  const {w,h,alpha}=mask
+  for(const f of faces){
+    const cx=f.x*w,cy=f.y*h,fw=f.w*w,fh=f.h*h
+    if(Math.min(fw,fh)<24)continue
+    const left=Math.max(0,Math.floor(cx-1.78*fw)),right=Math.min(w,Math.ceil(cx+1.78*fw))
+    const top=Math.max(0,Math.floor(cy-1.7*fh)),bottom=Math.min(h,Math.ceil(cy+.36*fh))
+    const seen=new Uint8Array(w*h),queue=new Int32Array(w*h)
+    function fabric(i){
+      const r=data[4*i],g=data[4*i+1],b=data[4*i+2]
+      return Math.min(r,g,b)>115&&Math.max(r,g,b)-Math.min(r,g,b)<37&&r-g<24
+    }
+    for(let y=top;y<cy-.33*fh;y++)for(let x=left;x<right;x++){
+      const seed=y*w+x
+      if(Math.abs(x-cx)>.46*fw||seen[seed]||alpha[seed]<205||!fabric(seed))continue
+      let tail=1,core=0,border=0,minX=x,maxX=x
+      queue[0]=seed;seen[seed]=1
+      for(let head=0;head<tail;head++){
+        const i=queue[head],u=i%w,v=Math.floor(i/w)
+        if(alpha[i]>205&&Math.abs(u-cx)<.5*fw&&v<cy-.3*fh)core++
+        if(u===left||u===right-1||v===top||v===bottom-1)border++
+        minX=Math.min(minX,u);maxX=Math.max(maxX,u)
+        for(const j of [i-1,i+1,i-w,i+w]){
+          if(j<top*w||j>=bottom*w||seen[j]||j%w<left||j%w>=right||Math.abs(j%w-u)>1||!fabric(j))continue
+          if(Math.abs(data[4*i+1]-data[4*j+1])>54)continue
+          seen[j]=1;queue[tail++]=j
+        }
+      }
+      if(core<fw*fh*.045||maxX-minX<fw*.65||tail>fw*fh*2.95||border>fw*.65)continue
+      for(let j=0;j<tail;j++){
+        // Do not extend up into light patterns touching the top of the bonnet.
+        if(Math.floor(queue[j]/w)<cy-.78*fh&&alpha[queue[j]]<130)continue
+        result[queue[j]]=255
+        bg[queue[j]]=0
+      }
+    }
+  }
+}
 // Grow only from confident foreground, along similar colours. The second
 // pass uses a shorter reach except inside detected hands and below the chin.
 function recoverSubject(pixels,mask,hands,faces){
@@ -55,6 +95,7 @@ function recoverSubject(pixels,mask,hands,faces){
       queue[tail++]=j
     }
   }
+  recoverBrim(d,mask,faces,result,bg)
   return {w,h,alpha:result,bg}
 }
 // One inference at a time: each MediaPipe solution owns a single callback.
