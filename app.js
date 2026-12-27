@@ -557,7 +557,6 @@ function show(title,html=''){
 }
 document.querySelector('.close').onclick=()=>$('modal').close()
 $('privacy').onclick=()=>show('照片留在你的设备上','照片与文字在本地处理，不上传、不训练。主动分享时由系统将成片交给你选择的应用。关闭页面或清除本次照片即可丢弃编辑内容。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，支持原尺寸 PNG、高清 JPEG 和长边最多 1600 像素的分享小图，不保留拍摄元数据。')
-$('tips').onclick=()=>show('在家拍纪念照','<b>百天 · 安心躺拍</b><br>在平整安全的地垫上铺浅色布，让窗光从侧面照来。家长在旁看护，从宝宝正上方稳握手机，留出手脚空间。<br><br><b>半岁 · 怀抱合影</b><br>家长坐稳抱好宝宝，靠近窗户，镜头与宝宝视线齐平，用玩具吸引目光。不要强行独坐或在高处摆拍。')
 function drawCard(){
   const ctx=card.getContext('2d')
   const green=$('layout').selectedIndex===1
