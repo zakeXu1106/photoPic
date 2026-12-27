@@ -122,6 +122,7 @@ function stageFrame(plan,id,limit=1672){
   return ctx.getImageData(0,0,w,h)
 }
 function newFrame(plan,set){
+  if(set.pro!=null)return professionalFrame(plan,set)
   if(set.frame)return set.frame
   if(!props.naturalWidth||!plan.profile)return null
   const cached=cacheFrames.get(plan)

@@ -37,6 +37,7 @@ function describeFrame({width:w,height:h,data},mask,faces){
 function poseHint(points,profile){
   if(!points||profile.close)return
   const shown=i=>points[i]?.visibility>.55
+  profile.feet=[27,28,31,32].some(i=>shown(i)&&points[i].y<1&&points[i].y>0)
   if(!shown(11)||!shown(12))return
   const shoulder=(points[11].y+points[12].y)/2
   const raised=[15,16].find(i=>shown(i)&&points[i].y<shoulder)

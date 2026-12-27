@@ -129,9 +129,10 @@ function composeSet(plan,set,brush){
     light:set.light+clamp((plan.mid-150)*.19,-18,15)}
 }
 function themeControls(p){
+  professionalControls(p)
   const ready=p.scanned&&!p.pending&&!!p.plan.mask
   creativeControls(p,ready)
-  const available=p.set?.id==='creative'?p.set.frame||props.naturalWidth:plates[p.set?.id]
+  const available=p.set?.pro!=null?professionalImages[p.set.pro].naturalWidth:p.set?.id==='creative'?p.set.frame||props.naturalWidth:plates[p.set?.id]
   const name=recommendSet(p.plan)
   $('makePortrait').disabled=!ready||!plates[name]
   $('makePortrait').textContent=ready?'智能匹配 · '+sets[name]:'智能匹配布景'
@@ -250,6 +251,7 @@ $('maskEdit').onclick=()=>{
 }
 
 function setName(set){
+  if(set.pro!=null)return professionalNames[set.pro]
   if(set.id!=='creative')return sets[set.id]
   return (set.frame?'云端 · ':'本机 · ')+concepts[set.idea][0]
 }
