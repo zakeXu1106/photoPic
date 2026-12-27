@@ -119,3 +119,18 @@ test('mesh separates catchlights, opt-in spot correction and background light',(
   assert.equal(render({spot:true})[center],165)
   assert.ok(render({eyes:50})[center]>165)
 })
+test('seven color profiles retain both face tones and separate the background',()=>{
+  const {image,options}=portrait()
+  const colors=new Set()
+  for(const style of ['baby','air','studio','sun','doc','cinema','woods']){
+    const edited=enhance(structuredClone(image),{...options,style}).data
+    colors.add(edited.slice(48*4,48*4+3).join(','))
+    for(const i of [5022*4,5078*4]){
+      for(const c of [1,2]){
+        const change=edited[i]-edited[i+c]-image.data[i]+image.data[i+c]
+        assert.ok(Math.abs(change)<=3,style+' face chroma '+change)
+      }
+    }
+  }
+  assert.equal(colors.size,7)
+})

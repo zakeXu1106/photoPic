@@ -195,3 +195,10 @@ nav button{flex:1;padding:8px 0}
 #batchTools select{flex-basis:130px}
 #collection{padding:14px}
 }
+#lookNote{font-size:13px;color:#77574a;margin-top:7px}
+.looks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.looks button{font-size:clamp(11px,3vw,12px);padding:4px 2px 7px;line-height:1.3;height:100%}
+.looks img{aspect-ratio:1.15}
+.looks.basics{border-top:1px solid var(--line);padding-top:10px}
+.basics img{aspect-ratio:2}
+@media(max-width:365px){.looks{gap:4px}.looks button{font-size:10px}}
