@@ -128,3 +128,20 @@ button:disabled{opacity:.6}
 #traceControls{display:flex;gap:6px}
 #traceControls button{flex:1;font-size:13px;min-height:46px}
 #restoreManual{margin:12px auto;color:#a13c24;padding:8px}
+#tips{color:#a94731;font-size:15px;padding:9px 18px;background:#ffebdf;border-radius:24px}
+#ages,#examples,#buttons{display:flex;gap:8px;margin:10px 0}
+#ages button,#buttons button{flex:1;min-height:40px;border-radius:14px}
+#ages button[aria-pressed=true]{background:#ffeadf;color:#ac4129}
+.example{background:url(poses.jpg) no-repeat;background-size:400% 300%}
+#examples button{flex:1;aspect-ratio:1;border-radius:10px}
+#examples button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
+#view{position:relative;width:min(100%,39dvh);aspect-ratio:1;margin:10px auto;border-radius:16px;overflow:hidden;background:#382f2a}
+#view>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#view svg{stroke:white;stroke-width:.65;fill:none;filter:drop-shadow(0 1px 1px #40332f88)}
+#steps{font-size:14px;line-height:1.5}
+#steps div{display:flex;margin:6px 0}
+#steps span{min-width:40px;color:#ad412a;font-weight:600}
+#poseNum,#camStatus,#existing{font-size:13px;color:#80695e;line-height:1.5}
+#existing{margin:auto;padding:6px}
+#buttons #snap{flex:2;height:46px}
+#buttons{position:sticky;bottom:-22px;background:#fffaf5;padding:6px 0}
