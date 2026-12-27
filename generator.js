@@ -75,13 +75,54 @@ function layoutFrame(plan,id,seed,limit=1360){
   }
   return ctx.getImageData(0,0,w,h)
 }
+// Preserve the original layout for saved projects and the comparison card.
+const stages={}
+for(const name of ['comic','twinkle']){
+  const img=stages[name]=new Image()
+  img.onload=()=>{if(active?.set?.stage&&active.set.idea===name)render()}
+  img.src='themes/'+name+'-stage.jpg'
+}
+function stageFrame(plan,id,limit=1672){
+  const {aspect,side}=plan.profile
+  const w=Math.max(1,Math.round(limit*Math.min(1,aspect)))
+  const h=Math.max(1,Math.round(limit*Math.min(1,1/aspect)))
+  const ctx=setCanvas(w,h),img=stages[id]
+  const scale=Math.max(w/img.naturalWidth,h/img.naturalHeight)
+  const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale
+  // Keep the top of the arch and hanging star visible. Never reverse lettering.
+  if(side==='right'&&id==='twinkle'){ctx.translate(w,0);ctx.scale(-1,1)}
+  if(id==='comic'&&aspect>1.08){
+    ctx.drawImage(img,0,img.naturalHeight*.39,img.naturalWidth,img.naturalHeight*.32,0,0,w,h)
+    const size=h*.85
+    ctx.filter='blur('+h*.022+'px)'
+    ctx.drawImage(props,...boxes[0],side==='left'?-size*.16:w-size*.84,h*.12,size,size)
+    ctx.filter='none'
+    const badge=setCanvas(Math.ceil(h*.48),Math.ceil(h*.39))
+    badge.drawImage(img,570,0,371,300,0,0,badge.canvas.width,badge.canvas.height)
+    badge.globalCompositeOperation='destination-in'
+    for(const end of [[0,badge.canvas.height],[badge.canvas.width,0]]){
+      const fade=badge.createLinearGradient(0,0,...end)
+      fade.addColorStop(0,'transparent');fade.addColorStop(.05,'black')
+      fade.addColorStop(.9,'black');fade.addColorStop(1,'transparent')
+      badge.fillStyle=fade;badge.fillRect(0,0,badge.canvas.width,badge.canvas.height)
+    }
+    ctx.drawImage(badge.canvas,side==='left'?0:w-h*.48,0)
+  }else{
+    ctx.drawImage(img,(w-iw)/2,id==='twinkle'?-Math.min(ih*.115,(ih-h)*.32):0,iw,ih)
+  }
+  return ctx.getImageData(0,0,w,h)
+}
 function newFrame(plan,set){
   if(set.frame)return set.frame
   if(!props.naturalWidth||!plan.profile)return null
   const cached=cacheFrames.get(plan)
-  if(cached?.seed===set.seed&&cached.idea===set.idea)return cached.frame
-  const frame=layoutFrame(set.anchor?{...plan,profile:{...plan.profile,side:set.anchor}}:plan,set.idea,set.seed)
-  cacheFrames.set(plan,{seed:set.seed,idea:set.idea,frame})
+  const side=set.anchor||plan.profile.side
+  const key=[set.seed,set.idea,side,!!set.stage].join('/')
+  if(cached?.key===key)return cached.frame
+  if(set.stage&&!stages[set.idea]?.naturalWidth)return null
+  const anchored={...plan,profile:{...plan.profile,side}}
+  const frame=set.stage?stageFrame(anchored,set.idea):layoutFrame(anchored,set.idea,set.seed)
+  cacheFrames.set(plan,{key,frame})
   return frame
 }
 function applyFrame(values){
@@ -122,7 +163,9 @@ $('createSet').onclick=async()=>{
   const p=active
   if(!await prepare(p))return
   try{await props.decode()}catch{return notify('道具未加载，请刷新后重试')}
-  if(p!==active)return
+  const backdrop=stages[currentIdea()]
+  if(backdrop)await backdrop.decode().catch(()=>notify('棚景加载失败，使用原版布景'))
+  if(p!==active||$('modal').open)return
   show('选择写真布景','<div id="variants"></div><button id="shuffle">换一组</button>')
   function variants(){
     $('variants').replaceChildren()
@@ -132,12 +175,14 @@ $('createSet').onclick=async()=>{
     for(let i=0;i<4;i++){
       const idea=$('idea').value||[id,id,...others][i]
       const seed=crypto.getRandomValues(new Uint32Array(1))[0]
-      const frame=layoutFrame(p.plan,idea,seed,480)
+      const paired=!!backdrop?.naturalWidth&&i<2
+      const stage=paired&&i===0
+      const frame=stage?stageFrame(p.plan,idea,480):layoutFrame(p.plan,idea,seed,480)
       const button=document.createElement('button'),canvas=bitmap(source,320),ctx=canvas.getContext('2d')
       const pixels=ctx.getImageData(0,0,canvas.width,canvas.height)
       ctx.putImageData(enhance(pixels,settings({...p,patches:[],power:0,set:{id:'creative',idea,frame,light:0,edge:0,flip:false}})),0,0)
-      button.append(canvas,concepts[idea][0])
-      button.onclick=()=>{applyFrame({idea,seed,anchor:p.plan.profile.side});$('modal').close()}
+      button.append(canvas,concepts[idea][0]+(paired?(stage?' · AI 棚景':' · 原版') : ''))
+      button.onclick=()=>{applyFrame({idea,seed,stage,anchor:p.plan.profile.side});$('modal').close()}
       $('variants').append(button)
     }
   }

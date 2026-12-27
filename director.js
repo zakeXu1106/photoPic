@@ -16,14 +16,14 @@ function describeFrame({width:w,height:h,data},mask,faces){
   for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
     const u=x/w,v=y/h
     const coverage=mask.alpha[Math.floor(v*mask.h)*mask.w+Math.floor(u*mask.w)]
-    if(coverage<48&&v<.68)space[+(u>.5)]++
+    if(coverage<48&&v<.68)space[+(u>.5)]+=v<.34?3:1
     if(coverage<205||v<(face?face.y+.48*face.h:.38)||v>.89)continue
     const j=(y*w+x)*4,r=data[j],g=data[j+1],b=data[j+2]
     if(r>g&&g>b&&r-g>8&&r-g<58&&g-b<52&&r>110)continue
     n++
     if(r-g>48&&r-b>46)stats[0]++
     else if(r-b>43&&g-b>28)stats[1]++
-    else if(b-r>19&&b>g)stats[2]++
+    else if(b-r>14&&b>g+4)stats[2]++
     else if(g-r>16&&g-b>10)stats[3]++
     else stats[4]++
   }
@@ -55,7 +55,7 @@ function artPrompt(profile,id,detail){
   return ['One photorealistic EMPTY children’s photography studio backdrop plate, '+(aspect<.85?'vertical':aspect>1.18?'horizontal':'square')+'.',
     concepts[id][4]+'.',detail,
     'Match this clothing palette: '+tone+'. The foreground subject will be composited later ('+pose+').',
-    'Keep central area and lower center quiet. Position the main prop in the '+side+' outer margin. '+(close?'Very close crop, just one small side accent and gentle lens blur.':'Several small handmade props at different depths near the edges.'),
+    'Keep central area and lower center quiet. Position the main prop in the '+side+' outer margin. '+(close?'Very close crop, one softly lit plush accent centered in the upper outer sixth, no text, gentle lens blur.':'One large softly defocused prop in the upper outer quarter, crisp miniature stickers near the opposite edge and a low prop box at floor level.'),
     'Soft window key light, realistic prop shadows, clean saturated colors, high-end playful photography. Background only. No humans, faces of real people, limbs, clothing on a person, placeholders, text, captions or watermarks.'].join(' ')
 }
 if(typeof module!=='undefined')module.exports={describeFrame,poseHint,artPrompt,concepts}
