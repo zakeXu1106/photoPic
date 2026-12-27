@@ -97,12 +97,12 @@ function bitmap(image,limit){
   return c
 }
 const styles=['true','natural','cream','warm']
-function settings({power,plan,style,protect,fill,clean,blur,patches}){
+function settings({power,plan,style,protect,fill,clean,blur,patches,tune}){
   // Avoid copying the entire blurred layer for every worker tile by default.
   const {mask,softened,candidates,...tone}=plan
   if(clean||blur)tone.mask=mask
   if(blur)tone.softened=softened
-  return {power,plan:tone,style,protect,fill,clean,blur,patches}
+  return {power,plan:tone,style,protect,fill,clean,blur,patches,tune}
 }
 const controls=['protect','fill','clean','blur']
 function updatePortrait(){
@@ -160,6 +160,7 @@ function render(){
   $('undo').disabled=!active.undo.length
   $('redo').disabled=!active.redo.length
   updatePortrait()
+  studioControls(active)
   const {power,style,plan}=active
   $('power').value=power
   $('amount').value=power+'%'
@@ -277,10 +278,9 @@ async function load(list){
       const img=new Image()
       img.src=url
       await img.decode()
-      const mini=bitmap(img,120)
       const sample=bitmap(img,512)
       const plan=diagnose(sample.getContext('2d').getImageData(0,0,sample.width,sample.height))
-      next.push({url,thumb:mini.toDataURL(),demo:!file,undo:[],redo:[],protect:true,fill:true,clean:false,blur:false,patches:[],power:75,style:'natural',plan})
+      next.push({url,name:file?.name||"样片",picked:true,tune:{},thumb:sample.toDataURL("image/jpeg",.9),demo:!file,undo:[],redo:[],protect:true,fill:true,clean:false,blur:false,patches:[],power:75,style:'natural',plan})
     }catch{
       if(/\.hei[cf]$/i.test(file?.name))heic=true
       URL.revokeObjectURL(url)
@@ -320,7 +320,7 @@ $('files').onchange=e=>{
 $('clear').onclick=()=>{
   if(!importing&&confirm('清除本次照片和海报内容？设备原图不会被删除。'))load([null])
 }
-function edits({power,style,protect,fill,clean,blur,patches}){return {power,style,protect,fill,clean,blur,patches}}
+function edits({power,style,protect,fill,clean,blur,patches,tune}){return {power,style,protect,fill,clean,blur,patches,tune}}
 function adjust(values,continuous=false){
   if(!active)return
   if(!continuous || !active.dragging){
@@ -343,7 +343,7 @@ $('undo').onclick=()=>restore('undo','redo')
 $('redo').onclick=()=>restore('redo','undo')
 $('power').oninput=e=>adjust({power:+e.target.value},true)
 $('power').onchange=()=>{if(active)active.dragging=false}
-$('reset').onclick=()=>adjust({power:0,style:'true',patches:[]})
+$('reset').onclick=()=>adjust({power:0,style:'true',patches:[],tune:{}})
 $('auto').onclick=()=>{adjust({power:95,style:active?.style==='true'?'natural':active?.style});$('slider').value=12;compare();}
 for(const id of styles)$(id).onclick=()=>adjust({style:id,power:active?.power||75})
 // Decode an original-pixel crop around the face or viewport centre. Include
@@ -478,11 +478,18 @@ function offerShare(file,w,h){
     URL.revokeObjectURL(url)
   },{once:true})
 }
-async function save(canvas,name,format='png',sharing=false){
+async function encode(canvas,format){
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,format==='png'?'image/png':'image/jpeg',format==='small' ? .86 : .95))
   if(!blob)throw new Error('无法编码图片')
+  return blob
+}
+async function save(canvas,name,format='png',sharing=false){
+  const blob=await encode(canvas,format)
   const filename='photoPic-'+name+'-'+Date.now()+(blob.type==='image/jpeg'?'.jpg':'.png')
   if(sharing)return offerShare(new File([blob],filename,{type:blob.type}),canvas.width,canvas.height)
+  downloadBlob(blob,filename)
+}
+function downloadBlob(blob,filename){
   const link=document.createElement('a')
   link.href=URL.createObjectURL(blob)
   link.download=filename
@@ -500,6 +507,7 @@ async function exportPhoto(sharing){
   const format=$('format').value
   const button=$(sharing?'share':'save'), label=button.innerHTML
   $('save').disabled=$('share').disabled=true
+  $('workspaceNav').inert=true
   document.querySelector('main').inert=true
   $('privacy').disabled=true
   const task=processor()
@@ -508,30 +516,7 @@ async function exportPhoto(sharing){
   $('thumbs').inert=true
   button.textContent='准备原图…'
   try{
-    const img=new Image()
-    img.src=photo.url
-    await img.decode()
-    const scale=format==='small'?Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)):1
-    const w=canvas.width=Math.max(1,Math.round(img.naturalWidth*scale))
-    const h=canvas.height=Math.max(1,Math.round(img.naturalHeight*scale))
-    const ctx=canvas.getContext('2d',{willReadFrequently:true})
-    if(format!=='png'){ctx.fillStyle='white';ctx.fillRect(0,0,w,h)}
-    ctx.drawImage(img,0,0,w,h)
-    if(ctx.isContextLost?.())throw new Error('无法分配画布')
-    // Include neighbouring rows for the spatial filter. Carry forward the
-    // unedited last row of each strip to avoid seams at tile boundaries.
-    let lastRow
-    for(let y=0;(options.power||options.patches.length) && y<h;y+=256){
-      const rows=Math.min(256,h-y), top=y?1:0
-      const strip=ctx.getImageData(0,y-top,w,rows+top+(y+rows<h?1:0))
-      if(lastRow)strip.data.set(lastRow)
-      const end=(rows+top)*w*4
-      lastRow=strip.data.slice(end-w*4,end)
-      const edited=await task.apply(strip,{...options,originY:y-top,fullHeight:h})
-      ctx.putImageData(edited,0,y-top,0,top,w,rows)
-      button.textContent='导出 '+Math.floor((y+rows)*100/h)+'%'
-    }
-    if(ctx.isContextLost?.())throw new Error('画布失效')
+    await processPhoto(photo,options,format,task,canvas,p=>button.textContent='导出 '+p+'%')
     await save(canvas,'photo',format,sharing)
   }catch{
     notify('原尺寸导出失败，请检查设备内存或换用较小的照片')
@@ -541,6 +526,7 @@ async function exportPhoto(sharing){
     $('upload').disabled=$('clear').disabled=button.disabled=false
     $('thumbs').inert=false
     $('save').disabled=$('share').disabled=$('privacy').disabled=false
+    $('workspaceNav').inert=false
     document.querySelector('main').inert=false
     button.innerHTML=label
   }
@@ -587,4 +573,30 @@ function drawCard(){
 }
 $('form').oninput=drawCard
 $('poster').onclick=()=>{if(active&&!importing){drawCard();show('成长纪念海报')}}
-load([null])
+
+async function processPhoto(photo,options,format,task,canvas,progress){
+    const img=new Image()
+    img.src=photo.url
+    await img.decode()
+    const scale=format==='small'?Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)):1
+    const w=canvas.width=Math.max(1,Math.round(img.naturalWidth*scale))
+    const h=canvas.height=Math.max(1,Math.round(img.naturalHeight*scale))
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})
+    if(format!=='png'){ctx.fillStyle='white';ctx.fillRect(0,0,w,h)}
+    ctx.drawImage(img,0,0,w,h)
+    if(ctx.isContextLost?.())throw new Error('无法分配画布')
+    // Include neighbouring rows for the spatial filter. Carry forward the
+    // unedited last row of each strip to avoid seams at tile boundaries.
+    let lastRow
+    for(let y=0;(options.power||options.patches.length) && y<h;y+=256){
+      const rows=Math.min(256,h-y), top=y?1:0
+      const strip=ctx.getImageData(0,y-top,w,rows+top+(y+rows<h?1:0))
+      if(lastRow)strip.data.set(lastRow)
+      const end=(rows+top)*w*4
+      lastRow=strip.data.slice(end-w*4,end)
+      const edited=await task.apply(strip,{...options,originY:y-top,fullHeight:h})
+      ctx.putImageData(edited,0,y-top,0,top,w,rows)
+      progress(Math.floor((y+rows)*100/h))
+    }
+    if(ctx.isContextLost?.())throw new Error('画布失效')
+}

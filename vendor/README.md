@@ -7,3 +7,4 @@ Only short-range face detection and general selfie segmentation are used.
 
 Upstream https://github.com/google-ai-edge/mediapipe
 - @mediapipe/pose 0.5.1675469404 (pose*, lite landmark model)
+ZIP export: fflate 0.8.2 (MIT, see fflate-LICENSE).
