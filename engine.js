@@ -115,7 +115,7 @@ function baseLight({cols,rows,values},u,v){
 }
 
 // Shared luminance curve preserves RGB differences. Taper at black/white.
-function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
+function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
   if(patches.length)repair(image,patches,originX,originY,fullWidth,fullHeight)
   if(!power)return image
   const {data,width}=image
@@ -132,15 +132,17 @@ function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean
     const shadow=shadows*clamp((162-y)/100,0,1)
     const highlight=highlights*clamp((y-150)/75,0,1)
     let shift=exposure+shadow-highlight+(y-mid)*contrast
+    shift+=(tune.ev||0)*.55+(tune.contrast||0)*(y-128)/135
+    shift+=(tune.dark||0)*.7*(1-t)**2+(tune.high||0)*.7*t*t
     // Separate the toe and shoulder so highlights don't follow lifted midtones.
     const room=clamp((210-mid)/45,0,1)
     if(cream)shift+=room*16+.19*(155-y)
     if(warm)shift+=room*9+6*Math.tanh((y-100)/42)
     if(natural)shift+=room*11+9*Math.tanh((y-105)/42)-12*clamp((y-176)/58,0,1)
     if(exposure>0||shadows)shift=Math.min(shift,54)
-    for(let c=0;c<3;c++)curve[y*3+c]=strength*envelope*(shift+gains[c]+tint[c])
+    for(let c=0;c<3;c++)curve[y*3+c]=strength*envelope*(shift+gains[c]+tint[c]+(1-c)*(tune.temp||0)*.42)
   }
-  const src=noisy||soft?data.slice():data
+  const src=noisy||soft||tune.smooth?data.slice():data
   const stride=width*4
   for(let i=0;i<src.length;i+=4) {
     const y=luma(src,i)
@@ -181,6 +183,13 @@ function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean
     const clarity=diff*(natural ? .23 : warm ? .12:0)*clamp(1-Math.abs(diff)/84,0,1)*(1-.8*skin)
     const glow=fill&&light>0&&style!=='true'?face*clamp((208-y)/7,0,8)*envelope:0
     const interior=src!==data && i>=stride && i<src.length-stride && i%stride && i%stride<stride-4
+    // Restrict smoothing to low-contrast facial texture. Keep contours intact.
+    let texture=0
+    if(interior && face && tune.smooth){
+      const residual=y-(luma(src,i-4)+luma(src,i+4)+luma(src,i-stride)+luma(src,i+stride))*.25
+      texture=-residual*face*tune.smooth/110*clamp(1-Math.abs(residual)/18,0,1)
+    }
+    const faceLight=face*envelope*(tune.face||0)*.44
     for(let c=0;c<3;c++) {
       const j=i+c, x=src[j]
       let detail=0
@@ -195,8 +204,8 @@ function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean
       const guarded=tone+.88*skin*(neutral-tone)
       const smooth=blend?blend*(softened.data[sample+c]-x):0
       const quiet=clean?background*(.32*(y-x)+.12*(mid-y)):0
-      const color=vivid*(x-y)*(1-skin)*(1-background)*envelope
-      const delta=guarded+strength*(detail*(1-.9*skin)+local+quiet*(1-blend)+smooth+clarity+color+glow)
+      const color=(vivid+(tune.sat||0)/100)*(x-y)*(1-skin)*(1-background)*envelope
+      const delta=guarded+strength*(detail*(1-.9*skin)+local+quiet*(1-blend)+smooth+clarity+color+glow+faceLight+texture)
       const limit=delta>0?255-x:x
       const shared=delta>0?255-brightest:darkest
       data[j]=x+delta*Math.min(1,(limit+skin*(shared-limit))/Math.max(48,Math.abs(delta)))

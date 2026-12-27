@@ -95,3 +95,10 @@ test('new natural preset increases midtone separation and protects facial highli
   const plan=diagnose(input)
   assert.ok(enhance(input,{plan,power:75,style:'natural'}).data[0]>=138)
 })
+test('face dial lifts the detected region only',()=>{
+  const {data,plan}=run(()=>128)
+  plan.faces=[{x:.5,y:.5,w:.3,h:.3,lift:0}]
+  enhance({data,width:100,height:100},{plan,style:'true',power:75,tune:{face:50}})
+  assert.ok(data[5050*4]>140)
+  assert.equal(data[0],128)
+})
