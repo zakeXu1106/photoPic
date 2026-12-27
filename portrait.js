@@ -1,13 +1,13 @@
 'use strict'
 // Follow light fabric connected to a confident crown. Never grow from
 // isolated white print on the bedding or across a large pale wall.
-function recoverBrim(data,mask,faces,result,bg){
+function recoverBrim(data,mask,faces,result,bg,brim){
   const {w,h,alpha}=mask
   for(const f of faces){
     const cx=f.x*w,cy=f.y*h,fw=f.w*w,fh=f.h*h
     if(Math.min(fw,fh)<24)continue
     const left=Math.max(0,Math.floor(cx-1.78*fw)),right=Math.min(w,Math.ceil(cx+1.78*fw))
-    const top=Math.max(0,Math.floor(cy-1.7*fh)),bottom=Math.min(h,Math.ceil(cy+.36*fh))
+    const top=Math.max(0,Math.floor(cy-1.7*fh)),bottom=Math.min(h,Math.ceil(cy+.66*fh))
     const seen=new Uint8Array(w*h),queue=new Int32Array(w*h)
     function fabric(i){
       const r=data[4*i],g=data[4*i+1],b=data[4*i+2]
@@ -29,10 +29,12 @@ function recoverBrim(data,mask,faces,result,bg){
           seen[j]=1;queue[tail++]=j
         }
       }
-      if(core<fw*fh*.045||maxX-minX<fw*.65||tail>fw*fh*2.95||border>fw*.65)continue
+      const wide=core>fw*fh*.3&&maxX-minX>fw*2&&border<fw*2.1
+      if(core<fw*fh*.045||maxX-minX<fw*.65||tail>fw*fh*3.6||(!wide&&border>fw*.65))continue
       for(let j=0;j<tail;j++){
         // Do not extend up into light patterns touching the top of the bonnet.
         if(Math.floor(queue[j]/w)<cy-.78*fh&&alpha[queue[j]]<130)continue
+        if(brim)brim[queue[j]]=1
         result[queue[j]]=255
         bg[queue[j]]=0
       }
@@ -95,8 +97,9 @@ function recoverSubject(pixels,mask,hands,faces){
       queue[tail++]=j
     }
   }
-  recoverBrim(d,mask,faces,result,bg)
-  return {w,h,alpha:result,bg}
+  const brim=new Uint8Array(n)
+  recoverBrim(d,mask,faces,result,bg,brim)
+  return {w,h,alpha:result,bg,brim}
 }
 // One inference at a time: each MediaPipe solution owns a single callback.
 const portraitEngine=(()=>{

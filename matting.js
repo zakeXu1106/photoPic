@@ -93,6 +93,68 @@ function removePrint({width:w,height:h,data:d},alpha,faces){
   }
   return chosen.length
 }
+// Match a saturated floor against the visible bottom edge. Stop at the
+// first confident subject pixel, even when the outfit has the same hue.
+function clearFloor(image,base,alpha){
+  const {width:w,height:h,data}=image
+  if(!base.raw||w<32||h<32)return
+  const raw=(x,y)=>base.raw[Math.floor(y*base.h/h)*base.w+Math.floor(x*base.w/w)]
+  const hue=i=>{
+    const a=data[4*i]-data[4*i+2],b=data[4*i+1]-data[4*i+2]
+    if(Math.max(a,b,0)-Math.min(a,b,0)<86)return -1
+    return Math.round((Math.atan2(b,a)+Math.PI)*32)
+  }
+  const bins=new Uint32Array(204)
+  for(let x=0;x<w;x++)if(raw(x,h-1)<70){
+    const k=hue(w*(h-1)+x)
+    if(k>=0)bins[k]++
+  }
+  const peak=Math.max(...bins)
+  if(peak<w*.16)return
+  const center=bins.indexOf(peak)
+  const top=Math.floor(h*.63),seen=new Uint8Array((h-top)*w),q=new Int32Array(seen.length)
+  let count=0
+  function add(x,y){
+    if(x<0||x>=w||y<top||y>=h)return
+    const j=(y-top)*w+x
+    if(seen[j])return
+    seen[j]=1
+    const i=y*w+x
+    if(raw(x,y)>190||Math.abs(hue(i)-center)>5)return
+    q[count++]=i
+  }
+  for(let x=0;x<w;x++)add(x,h-1)
+  for(let j=0;j<count;j++){
+    const i=q[j],x=i%w,y=Math.floor(i/w)
+    add(x-1,y);add(x+1,y);add(x,y-1);add(x,y+1)
+  }
+  for(let j=0;j<count;j++)alpha[q[j]]=0
+}
+// A bright rim against foliage or bedding may bring a thin band of old
+// colour with it. Re-estimate coverage using opposite sides of that edge.
+// Work on a copy so corrections cannot propagate into solid skin or cloth.
+function trimSpill({width:w,height:h,data:d},alpha){
+  const src=alpha.slice(),r=Math.max(3,Math.round(Math.min(w,h)*.007))
+  const axes=[r,r*w,r*w+r,r*w-r]
+  for(let y=r;y<h-r;y++)for(let x=r;x<w-r;x++){
+    const i=y*w+x
+    if(!src[i])continue
+    let best=0
+    for(const step of axes){
+      const f=src[i+step]>src[i-step]?i+step:i-step
+      const b=2*i-f
+      if(src[f]<215||src[b]>15)continue
+      let fg=0,bg=0
+      for(let c=0;c<3;c++){
+        const v=d[i*4+c]
+        fg+=Math.abs(v-d[f*4+c])
+        bg+=Math.abs(v-d[b*4+c])
+      }
+      if(fg>125&&bg<48&&fg>bg*4)best=Math.max(best,(fg-bg)/(fg+bg))
+    }
+    if(best)alpha[i]=Math.round(alpha[i]*(1-best))
+  }
+}
 // Resample only the uncertain contour with colour-guided neighbourhoods.
 // Strong disagreement over the entire person rejects the second model.
 function refineMatte(image,base,model,faces){
@@ -122,13 +184,55 @@ function refineMatte(image,base,model,faces){
     if(a>128||b>128)union++
     if(a>128&&b>128)common++
     if(Math.abs(a-b)>160)repaired++
-    const confidence=Math.max(0,Math.min(1,2-distance[index]/reach))
+    // A lace brim can extend far beyond the low-resolution face mask.
+    // Require both continuous fabric and local support from the detail model.
+    if(base.brim?.[index]&&b>155){
+      alpha[i]=255;continue
+    }
+    const raw=base.raw?.[index]
+    const k=4*i,r=d[k],g=d[k+1],blue=d[k+2]
+    const neutral=Math.max(r,g,blue)-Math.min(r,g,blue)<32
+    // White trousers often contain false holes where a fold is mistaken
+    // for the bedding. Only fill well inside a confident lower silhouette.
+    if(y>h*.55&&neutral&&g>130&&raw>244&&b<210){
+      const inset=Math.max(2,Math.round(.02*Math.min(pitch,base.h)))
+      if(index%pitch>=inset&&index%pitch<pitch-inset&&
+        [index-inset,index+inset,index-pitch*inset,index+pitch*inset].every(j=>base.raw[j]>192)){
+        alpha[i]=255;continue
+      }
+    }
+    // Lower-edge leaks: same-colour floor between feet, white duvet below
+    // sleeves. Preserve warm skin and confident sleeves independently.
+    const floor=y>h*.65&&raw<85&&(neutral&&g>120||r>140&&g>100&&blue<g*.36)
+    const radius=floor?Math.min(reach,Math.max(3,.012*pitch)):reach
+    const confidence=Math.max(0,Math.min(1,2-distance[index]/radius))
     if(conservative&&distance[index]===0&&b<45&&base.raw?.[index]>225){
       alpha[i]=base.raw[index];continue
     }
     alpha[i]=Math.round(confidence*(b>218?255:b<28?0:.85*b+.15*a))
   }
   if(union<n*.02||common<union*.52||faces.some(f=>alpha[Math.floor(f.y*h)*w+Math.floor(f.x*w)]<160))return null
+  if(conservative&&base.brim&&base.brim.includes(1)){
+    // Remove dark patterned cloth connected to the outside of a pale
+    // bonnet. Stop at the face, skin, or the light fabric itself.
+    const seen=new Uint8Array(n),q=new Int32Array(n)
+    let end=0
+    for(let i=0;i<n;i++)if(alpha[i]<20){seen[i]=1;q[end++]=i}
+    for(let j=0;j<end;j++){
+      const i=q[j]
+      for(const t of [i-w,i+w,i-1,i+1]){
+        if(t<0||t>=n||seen[t]||Math.abs(i%w-t%w)>1)continue
+        seen[t]=1
+        const x=t%w,y=Math.floor(t/w),k=4*t
+        const v=base.raw[Math.floor(y*base.h/h)*pitch+Math.floor(x*pitch/w)]
+        if(v>225||Math.min(d[k],d[k+1],d[k+2])>103)continue
+        if(faces.some(f=>Math.hypot((x/w-f.x)/f.w,(y/h-f.y)/f.h)<.63))continue
+        if(d[k]>d[k+1]+12&&d[k+1]>d[k+2])continue
+        alpha[t]=0;q[end++]=t
+      }
+    }
+  }
+  clearFloor(image,base,alpha)
   const prior=alpha.slice()
   let removed=removePrint(image,alpha,faces)
   if(removed){
@@ -140,6 +244,7 @@ function refineMatte(image,base,model,faces){
       removed=0
     }
   }
+  trimSpill(image,alpha)
   const out=alpha.slice()
   for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
     const i=y*w+x,a=alpha[i]

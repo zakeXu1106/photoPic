@@ -42,3 +42,28 @@ test('repeated light dots are removed without dropping a yellow strap',()=>{
  assert.equal(alpha[56*160+114],0)
  assert.equal(alpha[86*160+109],255)
 })
+
+test('preserve a neutral trouser fold inside strong foreground but not a gap at the outer edge',()=>{
+ const {image,base,model}=scene()
+ base.raw=base.alpha.slice()
+ for(let y=75;y<95;y++)for(let x=49;x<90;x++){
+   const i=y*160+x
+   image.data.set([218,219,221,255],4*i)
+   model.alpha[i]=0
+ }
+ const m=refineMatte(image,base,model,[])
+ assert.equal(m.alpha[84*160+73],255)
+ assert.ok(m.alpha[84*160+49]<120)
+})
+
+test('cut the connected floor between feet, retain matching fabric',()=>{
+ const {image,base,model}=scene()
+ for(let i=0;i<base.alpha.length;i++){
+   image.data.set([243,191,13,255],4*i)
+   if(i%160>=72&&i%160<=88&&i>=160*92)base.alpha[i]=80
+ }
+ base.raw=base.alpha.slice()
+ const m=refineMatte(image,base,model,[])
+ assert.equal(m.alpha[105*160+80],0)
+ assert.equal(m.alpha[78*160+80],255)
+})
