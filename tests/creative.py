@@ -26,6 +26,13 @@ with sync_playwright() as pw:
  }""")
  with t.expect_download() as d:t.click('#sceneSave')
  assert d.value.path().read_bytes()[:4]==b'\x89PNG'
+ t.click('#proofSheet')
+ assert t.evaluate('sheet.width===1280')
+ t.set_input_files('#referenceFile','demo.jpg')
+ t.wait_for_function('sheet.width===1920')
+ with t.expect_download() as proof:t.click('#saveSheet')
+ assert proof.value.path().read_bytes()[:2]==bytes([255,216])
+ t.click('.close')
  assert t.evaluate('active.set.stage && !window.puter')
  t.select_option('#idea','twinkle')
  t.click('#createSet')

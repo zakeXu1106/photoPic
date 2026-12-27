@@ -108,7 +108,16 @@ function stageFrame(plan,id,limit=1672){
     }
     ctx.drawImage(badge.canvas,side==='left'?0:w-h*.48,0)
   }else{
-    ctx.drawImage(img,(w-iw)/2,id==='twinkle'?-Math.min(ih*.115,(ih-h)*.32):0,iw,ih)
+    let offset=(w-iw)/2,extent=iw
+    if(id==='twinkle'&&aspect<.8&&plan.mask){
+      // The plush star spans 7–29% of the plate. Keep its eyes clear of hair.
+      const covered=x=>sampleLayer(plan.mask,side==='left'?x:1-x,.215)>110
+      for(const shift of [.025,.05,.065]){
+        if(!covered(.295+offset/w*.705))break
+        offset=-shift*w;extent=w-offset
+      }
+    }
+    ctx.drawImage(img,offset,id==='twinkle'?-Math.min(ih*.115,(ih-h)*.32):0,extent,ih)
   }
   return ctx.getImageData(0,0,w,h)
 }
@@ -269,4 +278,39 @@ $('online').onclick=async()=>{
     }
   }
   $('modal').addEventListener('close',()=>box.remove(),{once:true})
+}
+
+// Reference files live only for this dialog, outside the autosaved project.
+$('proofSheet').onclick=()=>{
+  if(drawing)return notify('请等成片渲染完成')
+  show('写真对比',`<canvas id="sheet" style="width:100%;height:auto"></canvas>
+    <label>选择参考成片（仅本机对比）<input id="referenceFile" type="file" accept="image/*" style="display:block;max-width:100%"></label>
+    <button id="saveSheet">保存对比图</button>`)
+  const sheet=$('sheet'),input=$('referenceFile')
+  function paint(reference){
+    const pictures=reference?[before,after,reference]:[before,after]
+    const width=640,height=Math.min(1240,Math.round(width*before.height/before.width))
+    sheet.width=width*pictures.length;sheet.height=height+88
+    const ctx=sheet.getContext('2d')
+    ctx.fillStyle='#faf6ed';ctx.fillRect(0,0,sheet.width,sheet.height)
+    ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.fillStyle='#315448'
+    pictures.forEach((img,i)=>{
+      const x=(i+.5)*width,k=Math.min((width-12)/img.width,height/img.height)
+      ctx.fillText(['原图','当前成片','参考成片'][i],x,55)
+      ctx.drawImage(img,x-img.width*k/2,76+(height-img.height*k)/2,img.width*k,img.height*k)
+    })
+  }
+  paint()
+  input.onchange=async()=>{
+    const file=input.files[0]
+    if(!file)return
+    const url=URL.createObjectURL(file),img=new Image()
+    try{
+      img.src=url;await img.decode()
+      if(input.files[0]===file&&$('modal').open)paint(img)
+    }catch{notify('无法读取参考图，请选择 JPG 或 PNG')}
+    finally{URL.revokeObjectURL(url)}
+  }
+  $('saveSheet').onclick=()=>sheet.toBlob(blob=>{if(blob)downloadBlob(blob,'photoPic-compare.jpg')},'image/jpeg',.95)
+  $('modal').addEventListener('close',()=>{sheet.width=0;input.value='';input.onchange=null},{once:true})
 }
