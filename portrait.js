@@ -118,6 +118,10 @@ function portraitZones({width:w,height:h,data},faces,meshes){
     const radius=Math.max(2,Math.round(f.w*w*.037))
     let red=0,blue=0,n=0
     const mouth=points[14]
+    const distance=(a,b)=>Math.hypot((points[a].x-points[b].x)*w,(points[a].y-points[b].y)*h)
+    f.blink=distance(159,145)<.16*distance(33,133)&&distance(386,374)<.16*distance(362,263)
+    const corners=(points[61].y+points[291].y)/2
+    f.smile=(points[13].y-corners)*h>.065*distance(61,291)&&distance(61,291)>.28*f.w*w
     for(let i=0;i<skin.length;i++){
       const j=i*4
       if(map[j+1])eyes[i]=map[j+1]

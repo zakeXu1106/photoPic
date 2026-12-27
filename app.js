@@ -174,6 +174,7 @@ function processor(){
 const preview=processor()
 let revision=0, drawing=false
 function render(){
+  if(!importing)saveProject()
   if(!active)return
   $('undo').disabled=!active.undo.length
   $('redo').disabled=!active.redo.length
@@ -284,14 +285,14 @@ function discard(){
   card.width=1440
   for(const input of $('form').querySelectorAll('input'))input.value=''
 }
-async function load(list){
+async function load(list,project=null){
   if(importing)return
   importing=true
   $('upload').disabled=true
   $('thumbs').inert=true
   const next=[]
   let heic=false
-  for(const file of list){
+  for(const [index,file] of list.entries()){
     const url=file?URL.createObjectURL(file):'demo.jpg'
     try{
       const img=new Image()
@@ -299,17 +300,24 @@ async function load(list){
       await img.decode()
       const sample=bitmap(img,512)
       const plan=diagnose(sample.getContext('2d').getImageData(0,0,sample.width,sample.height))
-      next.push({url,name:file?.name||"样片",picked:true,tune:{},thumb:sample.toDataURL("image/jpeg",.9),demo:!file,undo:[],redo:[],protect:true,fill:true,clean:false,blur:false,patches:[],power:75,style:'natural',plan})
+      next.push({file,url,name:file?.name||"样片",picked:true,tune:{},thumb:sample.toDataURL("image/jpeg",.9),demo:!file,undo:[],redo:[],protect:true,fill:true,clean:false,blur:false,patches:[],power:75,style:'natural',plan,...project?.items[index]})
     }catch{
       if(/\.hei[cf]$/i.test(file?.name))heic=true
       URL.revokeObjectURL(url)
     }
   }
   try{
+    if(project&&next.length!==list.length){
+      for(const p of next)URL.revokeObjectURL(p.url)
+      if(!active)setTimeout(()=>load([null]),0)
+      notify('项目原图无法完整读取，已保留原记录')
+      return
+    }
     if(next.length){
       discard()
       photos=next
       $('clear').hidden=next[0].demo
+      $('pickNext').hidden=next.length<2
       if(next.length>1)next.forEach((photo,i)=>{
         const button=document.createElement('button')
         const img=new Image()
@@ -319,7 +327,9 @@ async function load(list){
         button.onclick=()=>select(photo).catch(()=>notify('无法读取该照片'))
         $('thumbs').append(button)
       })
-      await select(next[0])
+      beginProject(project)
+      await select(next[project?.index]||next[0])
+      saveProject()
     }
     if(heic)notify("浏览器无法解码 HEIC，请先在相册导出 JPEG 再试")
     else if(next.length<list.length)notify('已跳过 '+(list.length-next.length)+' 张无法读取的照片，请尝试 JPEG 或 PNG')
@@ -327,7 +337,7 @@ async function load(list){
   finally{importing=false;$('upload').disabled=false;$('thumbs').inert=false}
 }
 $('upload').onclick=()=>{
-  if(active&&!active.demo&&!confirm('重新导入会清除本次编辑，请先保存需要的成片。继续吗？'))return
+  if(active&&!active.demo&&!confirm('即将切换项目，请确保当前项目已保存。继续吗？'))return
   $('files').click()
 }
 $('files').onchange=e=>{
@@ -337,7 +347,7 @@ $('files').onchange=e=>{
   if(list.length)load(list)
 }
 $('clear').onclick=()=>{
-  if(!importing&&confirm('清除本次照片和海报内容？设备原图不会被删除。'))load([null])
+  if(!importing)removeProject(projectId,true)
 }
 function edits({power,style,protect,fill,clean,blur,patches,tune}){return {power,style,protect,fill,clean,blur,patches,tune}}
 function adjust(values,continuous=false){
@@ -361,7 +371,7 @@ function restore(from,to){
 $('undo').onclick=()=>restore('undo','redo')
 $('redo').onclick=()=>restore('redo','undo')
 $('power').oninput=e=>adjust({power:+e.target.value},true)
-$('power').onchange=()=>{if(active)active.dragging=false}
+$('power').onchange=()=>{if(active)active.dragging=false;saveProject()}
 $('reset').onclick=()=>adjust({power:0,style:'true',patches:[],tune:{}})
 $('auto').onclick=()=>{adjust({power:95,style:active?.style==='true'?'natural':active?.style});$('slider').value=12;compare();}
 for(const id of styles)$(id).onclick=()=>adjust({style:id,power:active?.power||75})
@@ -561,7 +571,7 @@ function show(title,html=''){
   $('modal').showModal()
 }
 document.querySelector('.close').onclick=()=>$('modal').close()
-$('privacy').onclick=()=>show('照片留在你的设备上','照片与文字在本地处理，不上传、不训练。主动分享时由系统将成片交给你选择的应用。关闭页面或清除本次照片即可丢弃编辑内容。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，支持原尺寸 PNG、高清 JPEG 和长边最多 1600 像素的分享小图，不保留拍摄元数据。')
+$('privacy').onclick=()=>show('照片留在你的设备上','照片与文字在本地处理，不上传、不训练。主动分享时由系统将成片交给你选择的应用。默认在本机浏览器自动保存原图与编辑，可在导入前关闭。清除项目和删除相册副本需分别操作，共用设备上的其他使用者也能访问。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，支持原尺寸 PNG、高清 JPEG 和长边最多 1600 像素的分享小图，不保留拍摄元数据。')
 function drawCard(){
   const ctx=card.getContext('2d')
   const green=$('layout').selectedIndex===1
@@ -590,7 +600,7 @@ function drawCard(){
   line(words.slice(16).join(''),1820,62)
   line('❀',1900,57)
 }
-$('form').oninput=drawCard
+$('form').oninput=()=>{drawCard();saveProject()}
 $('poster').onclick=()=>{if(active&&!importing){drawCard();show('成长纪念海报')}}
 
 async function processPhoto(photo,options,format,task,canvas,progress){

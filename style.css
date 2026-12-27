@@ -202,3 +202,30 @@ nav button{flex:1;padding:8px 0}
 .looks.basics{border-top:1px solid var(--line);padding-top:10px}
 .basics img{aspect-ratio:2}
 @media(max-width:365px){.looks{gap:4px}.looks button{font-size:10px}}
+#memory{max-width:1100px;margin:auto;padding:20px 5% 80px}
+#memory h1,#memory p{display:block}
+#memory h1{font-size:26px}
+#memory p,#saved,#pickNote,.local,#grid small{font-size:13px;color:#845c49;line-height:1.65}
+.local{display:flex;align-items:center;gap:6px}
+.local input{accent-color:var(--accent)}
+#saved,#pickNote{margin:4px 0 12px}
+#grid small{display:block;position:static;margin:10px;padding:0;background:none}
+#timeline{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,44%),1fr));gap:14px}
+#timeline h3,#timeline>button{grid-column:1/-1;margin:6px 0}
+#timeline>div,#projects>div{border:1px solid var(--line);border-radius:18px;background:white;padding:10px;overflow-wrap:anywhere;min-width:0}
+#timeline img,#timeline button:first-child{width:100%;border-radius:12px}
+#timeline img{aspect-ratio:1;object-fit:cover}
+#timeline strong,#timeline time{display:block;margin:8px 2px;font-size:14px}
+#timeline time{color:#946a57;font-size:12px}
+#timeline p{margin:5px 0}
+#projects>div{display:flex;justify-content:space-between;margin:8px 0}
+#memory button,#toAlbum,#batchAlbum{color:#9e422b;padding:9px;font-size:14px}
+#timeline button:first-child{padding:0}
+#toAlbum,#batchAlbum{background:#ffeadf;border-radius:20px}
+#toAlbum{width:100%;margin-top:14px}
+#memoryForm input{display:block;width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);margin:6px 0 15px;font:inherit}
+@media(max-width:800px){nav button{font-size:13px;white-space:nowrap}}
+#pickNext{margin:10px auto;font-size:14px;color:inherit;padding:8px}
+#albumProgress{display:block}
+#deliverNext{max-width:360px;margin:auto}
+#projects button:last-child{flex-shrink:0}

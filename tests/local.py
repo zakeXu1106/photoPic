@@ -1,0 +1,27 @@
+import os
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    t=b.new_page(viewport={'width':320,'height':800})
+    t.on('dialog',lambda d:d.accept())
+    t.route('**/vendor/*',lambda route:route.abort())
+    t.goto(os.getenv('PHOTO_URL','http://localhost:8090'))
+    t.wait_for_function('active?.scanned')
+    t.uncheck('#persist')
+    t.set_input_files('#files',['demo.jpg'])
+    t.wait_for_function('active?.scanned&&!active.demo&&!importing')
+    t.click('#sun')
+    assert t.evaluate("(async()=>!(await read('projects')).length&&!(await read('files')).length)()")
+    t.reload()
+    t.wait_for_function('active?.demo')
+    assert not t.is_checked('#persist')
+    t.check('#persist')
+    for f in ['demo.jpg','poses.jpg']:
+        t.set_input_files('#files',[f])
+        t.wait_for_function("active?.name==='"+f+"'&&stored")
+    t.click('[data-page=memory]')
+    t.wait_for_function("document.querySelectorAll('#projects>div').length===2")
+    t.locator('#projects>div').last.locator('button').first.click()
+    t.wait_for_function("active?.name==='demo.jpg'&&!importing")
+    assert t.evaluate('document.documentElement.scrollWidth<=320')
+    print('PASS local opt-out and project switching')
