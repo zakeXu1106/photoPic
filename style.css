@@ -275,3 +275,9 @@ html{scroll-padding-top:49dvh}
 #themeGrid button{display:grid;justify-items:center;font-size:13px;padding:4px 0 7px;gap:4px;background:#fff;border:1px solid #eadfd2}
 #themeGrid canvas{width:92%;border-radius:10px}
 #themeGrid [aria-pressed=true]{outline:2px solid #c25339}
+#proStudio{margin:14px 0;padding-bottom:14px;border-bottom:1px solid var(--line)}
+#proGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+#proGrid button{padding:0 0 6px;background:white;border-radius:12px;overflow:hidden;font-size:13px}
+#proGrid img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;margin-bottom:5px}
+#proGrid [aria-pressed=true]{outline:2px solid #bf533a}
+#proNote{display:block;margin-top:6px}
