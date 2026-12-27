@@ -2,12 +2,18 @@
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>photoPic Studio · 家庭影像工作室</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg viewBox="0 0 40 40"><path fill="#fa7458" d="M20 8C28-7 45 9 32 19C49 27 31 45 21 32C12 48-5 31 8 21C-7 13 9-5 20 8"/><circle cx="20" cy="20" r="6" fill="#fff4d9"/></svg>photoPic</b><nav id="workspaceNav"><button data-page="library">选片</button><button data-page="editor" aria-current="page">精修</button><button data-page="delivery">批量交付</button></nav><button id="privacy"><i data-i="shield"></i>仅本地处理</button></header>
+<header><b><svg viewBox="0 0 40 40"><path fill="#fa7458" d="M20 8C28-7 45 9 32 19C49 27 31 45 21 32C12 48-5 31 8 21C-7 13 9-5 20 8"/><circle cx="20" cy="20" r="6" fill="#fff4d9"/></svg>photoPic</b><nav id="workspaceNav"><button data-page="library">选片</button><button data-page="editor" aria-current="page">精修</button><button data-page="delivery">批量交付</button><button data-page="memory">成长相册</button></nav><button id="privacy"><i data-i="shield"></i>仅本地处理</button></header>
 <div id="collection" hidden>
 <div class="row"><h1 id="pageTitle"></h1><button id="newSet">＋ 导入照片</button></div>
-<p id="explain"></p><div id="pickBar"><button id="all">全选</button><button id="none">全不选</button><button id="recommend">按清晰度初选</button><span id="total"></span></div>
-<div id="grid"></div><div id="batchTools"><button id="sync"></button><select id="kind" aria-label="整组格式"><option value="jpg">高清 JPEG</option><option value="small">分享 JPEG · 1600px</option><option value="png">原尺寸 PNG</option></select><button id="pack">打包下载 ZIP</button></div>
+<p id="explain"></p><div id="pickBar"><button id="all">全选</button><button id="none">全不选</button><button id="recommend">AI 智能选片</button><span id="total"></span></div>
+<div role="status" id="pickNote"></div><div id="grid"></div><button id="deliverNext" class="primary">处理选中照片 →</button><div id="batchTools"><button id="sync"></button><select id="kind" aria-label="整组格式"><option value="jpg">高清 JPEG</option><option value="small">分享 JPEG · 1600px</option><option value="png">原尺寸 PNG</option></select><button id="batchAlbum">加入相册</button><button id="pack">打包下载 ZIP</button></div>
 <div role="status" id="progress"></div></div>
+<div id="memory" hidden>
+<div class="row"><h1>成长相册</h1><button id="backEdit">继续精修 →</button></div>
+<p>本机保存的精修副本 · 长边最多 1600 像素。点开照片可下载或分享。</p>
+<div id="timeline"></div>
+<h2>本机项目</h2><p>包含原图和编辑记录。清理浏览器数据可能导致丢失，请及时下载重要照片。</p>
+<div id="projects"></div></div>
 <main id="editor">
 <section>
 <div id="frame">
@@ -17,13 +23,15 @@
 <input type="range" aria-label="滑动查看原图和精修" id="slider" value="46">
 </div>
 <div class="row caption"><span id="count">AI 生成样片</span><button id="zoom">放大查看</button><button id="reset"><i data-i="reset"></i>还原</button></div>
-<div id="hint">滑动对比 · 长按看原图 · 双指缩放</div><div id="editing"><button id="undo" disabled>↶ 撤销</button><button id="detail">高清细节</button><button id="redo" disabled>重做 ↷</button></div><div id="thumbs"></div>
+<div id="hint">滑动对比 · 长按看原图 · 双指缩放</div><div id="editing"><button id="undo" disabled>↶ 撤销</button><button id="detail">高清细节</button><button id="redo" disabled>重做 ↷</button></div><div id="thumbs"></div><button id="pickNext" hidden>去选片 · 比较相似照片 →</button>
 </section>
 <article>
 <div class="tag">PORTRAIT STUDIO</div>
 <h1>人像精修工作室</h1>
 <p>让光线更柔和，留住宝宝真实的模样。</p>
 <input id="files" hidden type="file" accept="image/*" multiple>
+<label class="local"><input type="checkbox" id="persist" checked> 自动保存原图和编辑到本机</label>
+<div id="saved" role="status">共用设备可在导入前关闭</div>
 <button class="primary" id="upload"><i data-i="add"></i>导入照片</button>
 <button class="guide" id="tips">拍照指引 · 选姿势，跟着拍 ›</button>
 <div class="report"><strong id="scene"></strong><span id="diagnosis" aria-live="polite"></span><div id="warning"></div></div>
@@ -48,7 +56,7 @@
 <div class="row exportRow"><select id="format" aria-label="保存格式"><option value="png">原尺寸 PNG</option><option value="jpg">高清 JPEG</option><option value="small">分享小图 · 1600px</option></select><button id="share">分享照片 ↗</button></div>
 <div class="actions"><button id="save"><i data-i="save"></i>保存照片</button><button id="poster"><i data-i="pic"></i>成长纪念海报</button></div>
 <div id="size"></div><button hidden id="clear">清除本次照片</button>
-<button id="toBatch">同步到组图 · 批量导出 →</button></article>
+<button id="toAlbum">＋ 收入成长相册</button><button id="toBatch">同步到组图 · 批量导出 →</button></article>
 </main>
 <dialog id="modal"><button class="close" aria-label="关闭">×</button><h2 id="title"></h2>
 <div id="info"></div>
@@ -64,4 +72,4 @@
 </dialog>
 <div role="status" id="notice"></div>
 <script src="cleanup.js"></script><script src="engine.js"></script><script src="vendor/face_detection.js"></script><script src="vendor/selfie_segmentation.js"></script>
-<script src="vendor/face_mesh.js"></script><script src="portrait.js"></script><script src="vendor/fflate.js"></script><script src="app.js"></script><script src="studio.js"></script><script src="lasso.js"></script><script src="vendor/pose.js"></script><script src="coach.js"></script><script src="guide.js"></script></html>
+<script src="vendor/face_mesh.js"></script><script src="portrait.js"></script><script src="vendor/fflate.js"></script><script src="app.js"></script><script src="studio.js"></script><script src="memory.js"></script><script src="lasso.js"></script><script src="vendor/pose.js"></script><script src="coach.js"></script><script src="guide.js"></script></html>

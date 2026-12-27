@@ -5,7 +5,7 @@ for(const [key,label] of Object.entries(dials)){
   row.innerHTML=label+'<input type="range" id="dial-'+key+'" min="'+(['smooth','eyes','even'].includes(key)?0:-50)+'" max="50" value="0"><output>0</output>'
   const input=row.querySelector('input')
   input.oninput=()=>adjust({tune:{...active.tune,[key]:+input.value},power:active.power||75},true)
-  input.onchange=()=>{active.dragging=false}
+  input.onchange=()=>{active.dragging=false;saveProject()}
   $('dials').append(row)
 }
 $('zero').onclick=()=>adjust({tune:{}})
@@ -29,12 +29,16 @@ function go(page){
   if(busy||importing||!active||active.pending)return
   for(const item of pages)item.setAttribute('aria-current',item.dataset.page===page?'page':'false')
   $('editor').hidden=page!=='editor'
-  $('collection').hidden=page==='editor'
-  if(page!=='editor'){
+  $('memory').hidden=page!=='memory'
+  $('collection').hidden=page==='editor'||page==='memory'
+  if(page==='memory')showMemory()
+  else if(page!=='editor'){
     const deliver=page==='delivery'
+    $('pickNote').textContent=''
     $('pageTitle').textContent=deliver?'批量交付':'本次拍摄'
     $('explain').textContent=deliver?'逐张分析光线与人物，按当前设置打包选中的照片。':'点照片进入精修，勾选要交付的画面。重新导入会替换本组，最多 10 张。'
     $('batchTools').hidden=!deliver
+    $('deliverNext').hidden=deliver
     $('progress').textContent=''
     $('sync').textContent='同步第 '+(photos.indexOf(active)+1)+' 张的设置'
     gallery()
@@ -42,12 +46,15 @@ function go(page){
   window.scrollTo(0,0)
 }
 for(const item of pages)item.onclick=()=>go(item.dataset.page)
+$('pickNext').onclick=()=>go('library')
+$('deliverNext').onclick=()=>go('delivery')
 $('toBatch').onclick=()=>go('delivery')
 $('newSet').onclick=()=>{go('editor');$('upload').click()}
 function totals(){
   const n=photos.filter(p=>p.picked).length
   $('total').textContent='已选 '+n+' / '+photos.length
-  $('pack').disabled=!n
+  $('deliverNext').disabled=$('pack').disabled=!n
+  $('batchAlbum').disabled=!n||active.demo
   $('sync').disabled=!photos.some(p=>p!==active&&p.picked)
 }
 function gallery(){
@@ -58,7 +65,7 @@ function gallery(){
     const check=document.createElement('input')
     check.type='checkbox'
     check.checked=p.picked
-    check.onchange=()=>{p.picked=check.checked;totals()}
+    check.onchange=()=>{p.picked=check.checked;totals();saveProject()}
     label.append(check,(i+1)+' · '+p.name)
     const open=document.createElement('button')
     const img=new Image()
@@ -69,6 +76,11 @@ function gallery(){
     const meta=document.createElement('span')
     meta.textContent=(p===active?'当前 · ':'')+(p.plan.soft?'细节偏少':p.plan.scene)+' · '+$(p.style).textContent
     card.append(open,label,meta)
+    if(p.reason){
+      const note=document.createElement('small')
+      note.textContent=p.reason
+      card.append(note)
+    }
     $('grid').append(card)
     if(!$('batchTools').hidden){
       const source=new Image()
@@ -83,8 +95,9 @@ function gallery(){
   })
   totals()
 }
-for(const id of ['all','none','recommend'])$(id).onclick=()=>{
-  for(const p of photos)p.picked=id==='all'||(id==='recommend'&&!p.plan.soft&&!p.plan.warning)
+for(const id of ['all','none'])$(id).onclick=()=>{
+  for(const p of photos)p.picked=id==='all'
+  saveProject()
   gallery()
 }
 $('sync').onclick=()=>{
@@ -97,6 +110,7 @@ $('sync').onclick=()=>{
     p.redo=[]
     Object.assign(p,recipe,{tune:{...recipe.tune,spot:p.tune.spot}})
   }
+  saveProject()
   gallery()
   $('progress').textContent='已同步 '+targets.length+' 张。未打开过的照片会在导出时分析人像。'
 }
@@ -113,18 +127,7 @@ $('pack').onclick=async()=>{
       const status='正在处理 '+(i+1)+' / '+chosen.length
       $('progress').textContent=status
       try{
-        if(!photo.scanned){
-          if(!photo.analysis){
-            const img=new Image()
-            img.src=photo.url
-            await img.decode()
-            photo.analysis=portraitEngine(bitmap(img,512))
-          }
-          const result=await photo.analysis
-          if(result)Object.assign(photo.plan,result)
-          photo.failed=!result
-          photo.scanned=true
-        }
+        await analyzePhoto(photo)
         if(photo.failed)basic.push(n)
         await processPhoto(photo,settings(photo),format,task,canvas,p=>$('progress').textContent=status+' · '+p+'%')
         const blob=await encode(canvas,format)
@@ -143,4 +146,3 @@ $('pack').onclick=async()=>{
     gallery()
   }
 }
-load([null])

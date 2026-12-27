@@ -66,7 +66,7 @@ function diagnose({data, width, height}) {
   if(soft) actions.push('轻锐化')
   const warning=soft?'细节偏少，建议放大检查清晰度':histogram[255]>count*.08?'部分纯白区域可能已丢失细节':''
   const lightMap={cols,rows,values:sums.map((sum,i)=>hits[i]?sum/hits[i]:mid)}
-  return {lightMap,scene,actions,warning,gains,exposure,shadows,highlights,contrast,noisy,soft,mid}
+  return {detail:texture/Math.max(1,samples),lightMap,scene,actions,warning,gains,exposure,shadows,highlights,contrast,noisy,soft,mid}
 }
 
 // Sample the inner ellipse of each face. Exposure is relative to the scene,
