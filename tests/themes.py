@@ -22,6 +22,19 @@ with sync_playwright() as p:
  assert d.value.path().read_bytes()[:4]==b'\x89PNG'
  t.set_input_files('#files','demo.jpg')
  t.wait_for_function('active?.scanned&&!active.demo&&!drawing')
+ assert t.evaluate("""()=>{
+   const mask={w:256,h:256,alpha:new Uint8Array(256*256)}
+   mask.alpha.fill(255,170*256)
+   const points=[{x:.5,y:.7}]
+   for(const x of [.2,.32,.5,.68,.8])
+     for(const y of [.5,.4,.3,.2])points.push({x,y})
+   const plan={...active.plan,mask,faces:[],fingers:[points]}
+   for(const id of ['honey','moon','berry']){
+     const scene=composeSet(plan,{id,light:0,edge:0,flip:false},[])
+     if(sampleLayer(scene.matte,.5,.2)<200||sampleLayer(scene.matte,.59,.22)>50)return false
+   }
+   return sampleLayer(subjectLayers(plan,[{keep:false,size:.16,xy:[[.5,.18],[.5,.24]]}]).matte,.5,.2)<50
+ }""")
  t.click('[data-set=moon]')
  t.wait_for_function('!drawing')
  open('/tmp/reimport.jpg','wb').write(base64.b64decode(t.evaluate("bitmap(after,410).toDataURL('image/jpeg',.94).split(',')[1]")))
