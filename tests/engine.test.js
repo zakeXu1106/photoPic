@@ -84,3 +84,14 @@ test('normalized face and mask coordinates agree across export strip boundaries'
   const result=enhance(tile,{...options,originY:127,fullHeight:512})
   assert.deepEqual(result.data.slice(400,-400),ref.slice(128*400,384*400))
 })
+test('new natural preset increases midtone separation and protects facial highlights',()=>{
+  const {image,options}=portrait()
+  const result=enhance(structuredClone(image),{...options,style:'natural'}).data
+  const i=5078*4
+  assert.ok(Math.abs(result[i]-result[i+2]-66)<5)
+  assert.ok(result[i]<255)
+  const input={width:100,height:100,data:new Uint8ClampedArray(40000)}
+  for(let j=0;j<input.data.length;j+=4)input.data.set([128,128,128,255],j)
+  const plan=diagnose(input)
+  assert.ok(enhance(input,{plan,power:75,style:'natural'}).data[0]>=138)
+})

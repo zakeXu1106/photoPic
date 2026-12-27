@@ -4,6 +4,9 @@ const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
 const luma = (d, i) => (54*d[i] + 183*d[i+1] + 19*d[i+2] + 128) >> 8
 
 function diagnose({data, width, height}) {
+  // Low-frequency illumination reference shared by preview, crop and export.
+  const cols=Math.min(width,32),rows=Math.min(height,32)
+  const sums=new Float32Array(cols*rows),hits=new Uint32Array(cols*rows)
   const histogram = new Uint32Array(256)
   const gray = [0, 0, 0]
   let count=0, candidates=0, texture=0, noise=0, flat=0, samples=0
@@ -11,6 +14,9 @@ function diagnose({data, width, height}) {
   for(let i=0; i<data.length; i+=4) {
     if(data[i+3]<220) continue
     const y=luma(data,i)
+    const cell=Math.floor((i/4%width)*cols/width)+cols*Math.floor(Math.floor(i/stride)*rows/height)
+    sums[cell]+=y
+    hits[cell]++
     histogram[y]++
     count++
     // Only moderately bright, low-chroma regions can vote on the illuminant.
@@ -39,8 +45,8 @@ function diagnose({data, width, height}) {
   const mixed=lo<82 && hi>210
   const dark=mid<95 && !mixed
   const bright=mid>182 && !mixed
-  const exposure=mixed?0:clamp((clamp(mid,108,170)-mid)*.49,-25,37)
-  const shadows=mixed?32:lo<56 && mid<150?12:0
+  const exposure=mixed?0:clamp((clamp(mid,115,178)-mid)*.57,-26,43)
+  const shadows=mixed?40:lo<56 && mid<150?12:0
   const highlights=hi>218?14:0
   const contrast=hi-lo<125 && hi-lo>28?0.12:0
   const gains=gray.map(v=>candidates>count*.06?clamp(-.63*v/candidates,-16,16):0)
@@ -59,7 +65,8 @@ function diagnose({data, width, height}) {
   if(noisy) actions.push('平滑噪点')
   if(soft) actions.push('轻锐化')
   const warning=soft?'细节偏少，建议放大检查清晰度':histogram[255]>count*.08?'部分纯白区域可能已丢失细节':''
-  return {scene,actions,warning,gains,exposure,shadows,highlights,contrast,noisy,soft,mid}
+  const lightMap={cols,rows,values:sums.map((sum,i)=>hits[i]?sum/hits[i]:mid)}
+  return {lightMap,scene,actions,warning,gains,exposure,shadows,highlights,contrast,noisy,soft,mid}
 }
 
 // Sample the inner ellipse of each face. Exposure is relative to the scene,
@@ -79,7 +86,7 @@ function measureFaces({width,height,data},boxes){
     if(values.length<50)continue
     values.sort((a,b)=>a-b)
     const median=values[Math.floor(values.length/2)]
-    const lift=clamp((average-median-12)*.34,0,26)*clamp((180-median)/60,0,1)
+    const lift=clamp((average-median-9)*.4,0,30)*clamp((180-median)/60,0,1)
     faces.push({x,y,w,h,lift:Math.round(lift)})
   }
   return faces
@@ -98,6 +105,15 @@ function backgroundWeight(mask,x,y){
   return t*t*(3-2*t)
 }
 
+function baseLight({cols,rows,values},u,v){
+  const x=clamp(u*cols-.5,0,cols-1),y=clamp(v*rows-.5,0,rows-1)
+  const l=Math.floor(x),t=Math.floor(y),i=t*cols+l
+  const right=l<cols-1?1:0,down=t<rows-1?cols:0
+  const a=values[i]+(x-l)*(values[i+right]-values[i])
+  const b=values[i+down]+(x-l)*(values[i+down+right]-values[i+down])
+  return a+(b-a)*(y-t)
+}
+
 // Shared luminance curve preserves RGB differences. Taper at black/white.
 function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean=false,blur=false,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}) {
   if(patches.length)repair(image,patches,originX,originY,fullWidth,fullHeight)
@@ -107,15 +123,21 @@ function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean
   const {faces=[],mask,softened}=plan
   const strength=power/75
   const cream=style==='cream', warm=style==='warm'
-  const tint=warm?[8,1,-9]:cream?[4,1,-3]:[0,0,0]
+  const natural=style==='natural'
+  const tint=warm?[16,3,-13]:cream?[8,2,-4]:[0,0,0]
+  const vivid=natural ? .13 : warm ? .08:cream?-.1:0
   const curve=new Float32Array(256*3)
   for(let y=0;y<256;y++) {
     const t=y/255, envelope=4*t*(1-t)
     const shadow=shadows*clamp((162-y)/100,0,1)
     const highlight=highlights*clamp((y-150)/75,0,1)
     let shift=exposure+shadow-highlight+(y-mid)*contrast
-    if(cream)shift+=.14*(166-y)
-    if(style==='natural')shift+=.045*(y-105)+3
+    // Separate the toe and shoulder so highlights don't follow lifted midtones.
+    const room=clamp((210-mid)/45,0,1)
+    if(cream)shift+=room*16+.19*(155-y)
+    if(warm)shift+=room*9+6*Math.tanh((y-100)/42)
+    if(natural)shift+=room*11+9*Math.tanh((y-105)/42)-12*clamp((y-176)/58,0,1)
+    if(exposure>0||shadows)shift=Math.min(shift,54)
     for(let c=0;c<3;c++)curve[y*3+c]=strength*envelope*(shift+gains[c]+tint[c])
   }
   const src=noisy||soft?data.slice():data
@@ -123,9 +145,9 @@ function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean
   for(let i=0;i<src.length;i+=4) {
     const y=luma(src,i)
     let face=0, light=0, background=0, blend=0, sample=0
+    const u=((i/4)%width+originX+.5)/fullWidth
+    const v=(Math.floor(i/stride)+originY+.5)/fullHeight
     if(faces.length){
-      const u=((i/4)%width+originX+.5)/fullWidth
-      const v=(Math.floor(i/stride)+originY+.5)/fullHeight
       for(const f of faces){
         const d=((u-f.x)/f.w)**2+((v-f.y)/f.h)**2
         const t=clamp((.63-d)/.47,0,1)
@@ -147,8 +169,17 @@ function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean
       }
     }
     const skin=protect?face:0
+    // Use shared channel headroom on faces to prevent red highlights turning pale.
+    const brightest=skin?Math.max(src[i],src[i+1],src[i+2]):0
+    const darkest=skin?Math.min(src[i],src[i+1],src[i+2]):255
     const neutral=(curve[y*3]+curve[y*3+1]+curve[y*3+2])/3
-    const local=fill?light*4*y*(255-y)/65025:0
+    const envelope=4*y*(255-y)/65025
+    const local=fill?light*envelope*clamp(1-Math.max(0,neutral)/65,.25,1):0
+    // Restrict local contrast to modest differences. Suppress it on faces,
+    // noisy frames and repaired regions where the analysis map is stale.
+    const diff=plan.lightMap&&!patches.length&&!noisy?y-baseLight(plan.lightMap,u,v):0
+    const clarity=diff*(natural ? .23 : warm ? .12:0)*clamp(1-Math.abs(diff)/84,0,1)*(1-.8*skin)
+    const glow=fill&&light>0&&style!=='true'?face*clamp((208-y)/7,0,8)*envelope:0
     const interior=src!==data && i>=stride && i<src.length-stride && i%stride && i%stride<stride-4
     for(let c=0;c<3;c++) {
       const j=i+c, x=src[j]
@@ -164,8 +195,11 @@ function enhance(image,{plan,style,power,patches=[],protect=true,fill=true,clean
       const guarded=tone+.88*skin*(neutral-tone)
       const smooth=blend?blend*(softened.data[sample+c]-x):0
       const quiet=clean?background*(.32*(y-x)+.12*(mid-y)):0
-      const delta=guarded+strength*(detail*(1-.9*skin)+local+quiet*(1-blend)+smooth)
-      data[j]=x+delta*Math.min(1,(delta>0?255-x:x)/48)
+      const color=vivid*(x-y)*(1-skin)*(1-background)*envelope
+      const delta=guarded+strength*(detail*(1-.9*skin)+local+quiet*(1-blend)+smooth+clarity+color+glow)
+      const limit=delta>0?255-x:x
+      const shared=delta>0?255-brightest:darkest
+      data[j]=x+delta*Math.min(1,(limit+skin*(shared-limit))/Math.max(48,Math.abs(delta)))
     }
   }
   return image
