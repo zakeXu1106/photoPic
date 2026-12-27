@@ -94,14 +94,17 @@ function measureFaces({width,height,data},boxes){
 
 // Bilinear interpolation keeps the low-resolution matte continuous across
 // export strips. Only confident background pixels receive the full effect.
-function backgroundWeight(mask,x,y){
+function sampleLayer(mask,x,y){
   const {w,h,alpha}=mask
   const u=clamp(x*w-.5,0,w-1), v=clamp(y*h-.5,0,h-1)
   const col=Math.floor(u), row=Math.floor(v), i=row*w+col
   const right=col<w-1?1:0, down=row<h-1?w:0
   const a=alpha[i]+(alpha[i+right]-alpha[i])*(u-col)
   const b=alpha[i+down]+(alpha[i+down+right]-alpha[i+down])*(u-col)
-  const t=clamp((145-(a+(b-a)*(v-row)))/125,0,1)
+  return a+(b-a)*(v-row)
+}
+function backgroundWeight(mask,x,y){
+  const t=clamp((145-sampleLayer(mask,x,y))/125,0,1)
   return t*t*(3-2*t)
 }
 
@@ -120,7 +123,11 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
   if(!power)return image
   const {data,width}=image
   const {exposure,shadows,highlights,contrast,gains,mid,noisy,soft}=plan
-  const {faces=[],mask,softened}=plan
+  const {faces=[],mask,softened,zones}=plan
+  const auto=style!=='true'&&zones
+  const eyes=tune.eyes??(auto?30:0)
+  const even=tune.even??(auto?26:0)
+  const softness=tune.smooth??(auto?18:0)
   const strength=power/75
   const cream=style==='cream', warm=style==='warm'
   const natural=style==='natural'
@@ -142,11 +149,11 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
     if(exposure>0||shadows)shift=Math.min(shift,54)
     for(let c=0;c<3;c++)curve[y*3+c]=strength*envelope*(shift+gains[c]+tint[c]+(1-c)*(tune.temp||0)*.42)
   }
-  const src=noisy||soft||tune.smooth?data.slice():data
+  const src=noisy||soft||softness||eyes?data.slice():data
   const stride=width*4
   for(let i=0;i<src.length;i+=4) {
     const y=luma(src,i)
-    let face=0, light=0, background=0, blend=0, sample=0
+    let subject=null, face=0, light=0, background=0, blend=0, sample=0
     const u=((i/4)%width+originX+.5)/fullWidth
     const v=(Math.floor(i/stride)+originY+.5)/fullHeight
     if(faces.length){
@@ -154,10 +161,10 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
         const d=((u-f.x)/f.w)**2+((v-f.y)/f.h)**2
         const t=clamp((.63-d)/.47,0,1)
         const weight=t*t*(3-2*t)
-        face=Math.max(face,weight)
+        if(weight>face){subject=f;face=weight}
         light=Math.max(light,weight*f.lift)
       }
-      if((clean||blur)&&mask)background=(1-face)*backgroundWeight(mask,u,v)
+      if((clean||blur||tune.bg)&&mask)background=(1-face)*backgroundWeight(mask,u,v)
       if(blur&&softened&&background){
         sample=4*(Math.floor(v*softened.height)*softened.width+Math.floor(u*softened.width))
         blend=background*.72*softened.data[sample+3]/255
@@ -183,13 +190,25 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
     const clarity=diff*(natural ? .23 : warm ? .12:0)*clamp(1-Math.abs(diff)/84,0,1)*(1-.8*skin)
     const glow=fill&&light>0&&style!=='true'?face*clamp((208-y)/7,0,8)*envelope:0
     const interior=src!==data && i>=stride && i<src.length-stride && i%stride && i%stride<stride-4
-    // Restrict smoothing to low-contrast facial texture. Keep contours intact.
-    let texture=0
-    if(interior && face && tune.smooth){
+    const mapped=subject?.mapped&&zones
+    const dermis=mapped?face*sampleLayer(zones.skin,u,v)/255:0
+    const eye=mapped&&eyes?sampleLayer(zones.eyes,u,v)/255:0
+    const spot=dermis&&tune.spot&&zones.spots?sampleLayer(zones.spots,u,v)/255:0
+    const area=zones?dermis:face
+    let texture=0, sparkle=0
+    if(interior && (area||eye)){
       const residual=y-(luma(src,i-4)+luma(src,i+4)+luma(src,i-stride)+luma(src,i+stride))*.25
-      texture=-residual*face*tune.smooth/110*clamp(1-Math.abs(residual)/18,0,1)
+      texture=-residual*area*softness/90*clamp(1-Math.abs(residual)/26,0,1)
+      // Boost existing reflections and iris contrast without painting new dots.
+      sparkle=eye*eyes/50*(clamp(residual*.36,-5,7)+clamp((y-90)*.16,0,16)*envelope)
     }
     const faceLight=face*envelope*(tune.face||0)*.44
+    const relight=auto&&fill?dermis*envelope*clamp((184-y)*.11,0,10):0
+    // Pull local chroma towards this person's own average at constant luma.
+    const mix=dermis*envelope*(even/155+spot*.48)
+    const dr=mix?clamp(subject.red+y-src[i],-28,28)*mix:0
+    const db=mix?clamp(subject.blue+y-src[i+2],-28,28)*mix:0
+    const lighting=relight+sparkle-spot*dermis*22+background*(tune.bg||0)*.55*envelope
     for(let c=0;c<3;c++) {
       const j=i+c, x=src[j]
       let detail=0
@@ -205,7 +224,9 @@ function enhance(image,{plan,style,power,tune={},patches=[],protect=true,fill=tr
       const smooth=blend?blend*(softened.data[sample+c]-x):0
       const quiet=clean?background*(.32*(y-x)+.12*(mid-y)):0
       const color=(vivid+(tune.sat||0)/100)*(x-y)*(1-skin)*(1-background)*envelope
-      const delta=guarded+strength*(detail*(1-.9*skin)+local+quiet*(1-blend)+smooth+clarity+color+glow+faceLight+texture)
+      const chroma=c===0?dr:c===2?db:-(54*dr+19*db)/183
+      const denoise=noisy&&dermis&&interior?clamp((src[j-4]+src[j+4]+src[j-stride]+src[j+stride])*.25-x,-9,9)*.32*dermis:0
+      const delta=guarded+strength*(detail*(1-.9*skin)+local+quiet*(1-blend)+smooth+clarity+color+glow+faceLight+texture+lighting+chroma+denoise)
       const limit=delta>0?255-x:x
       const shared=delta>0?255-brightest:darkest
       data[j]=x+delta*Math.min(1,(limit+skin*(shared-limit))/Math.max(48,Math.abs(delta)))
