@@ -17,3 +17,20 @@ test('recover skin touching a chin even when both hand detections fail',()=>{
   assert.equal(mask.alpha[6029],0)
   assert.equal(mask.bg[6029],1)
 })
+test('connected white brim survives while isolated dots and a white wall stay out',()=>{
+ const w=160,h=180,data=new Uint8Array(w*h*4),alpha=new Uint8Array(w*h)
+ const run=()=>recover({data,width:w,height:h},{w,h,alpha},[],[{x:.5,y:.5,w:50/w,h:50/h}])
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=y*w+x
+   const white=(x>=60&&x<65&&y>=32&&y<40)||(y>=40&&y<70&&x>=55&&x<=105)||(y>=63&&y<=73&&x>=26&&x<125)||(y>=65&&y<72&&x>=12&&x<21)
+   data.set(white?[236,228,223,255]:[213,158,38,255],4*i)
+   if(x>=60&&x<100&&y>46&&y<110)alpha[i]=255
+ }
+ const m=run()
+ assert.equal(m.alpha[68*w+28],255)
+ assert.equal(m.alpha[68*w+122],255)
+ assert.equal(m.alpha[68*w+17],0)
+ assert.equal(m.alpha[35*w+62],0)
+ data.fill(235)
+ assert.equal(run().alpha[68*w+28],0)
+})
