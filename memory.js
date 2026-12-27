@@ -97,9 +97,9 @@ async function analyzePhoto(p){
   if(p.scanned)return
   if(!p.analysis){
     const image=new Image()
-    image.src=p.thumb
+    image.src=p.url||p.thumb
     await image.decode()
-    p.analysis=portraitEngine(bitmap(image,512))
+    p.analysis=portraitEngine(bitmap(image,512),p.demo,bitmap(image,1280))
   }
   const result=await p.analysis
   if(result)Object.assign(p.plan,result)

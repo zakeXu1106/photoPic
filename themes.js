@@ -86,7 +86,7 @@ function subjectLayers(plan,brush){
     ctx.fill()
   }
   const soft=setCanvas(w,h)
-  soft.filter='blur(1.2px)'
+  soft.filter=plan.mask.hd?'blur(0.65px)':'blur(1.2px)'
   soft.drawImage(ctx.canvas,0,0)
   const matte=alphaMap(soft)
   soft.clearRect(0,0,w,h)
@@ -141,7 +141,7 @@ function themeControls(p){
   $('sceneSave').disabled=!ready||!available
   $('themeStatus').textContent=!p.scanned?'正在本机识别人物轮廓…':!ready?'未可靠分离人物，请换一张主体清晰的单人照':
     p.set&&!available?'布景尚未加载，请检查网络后刷新':
-    p.set?setName(p.set)+' · '+(p.demo?'样片已手工修边':p.plan.fingers?.length?'已保护 '+p.plan.fingers.length+' 只手，请检查指尖':'未识别到手部，可点「补回手部与轮廓」'):'适合俯拍平躺照 · 默认保留原图人物'
+    p.set?setName(p.set)+' · '+(p.plan.mask.hd?'高清抠图 · ':p.demo?'':'基础抠图 · ')+(p.demo?'样片已手工修边':p.plan.fingers?.length?'已保护 '+p.plan.fingers.length+' 只手，请检查指尖':'未识别到手部，可点「补回手部与轮廓」'):'适合俯拍平躺照 · 默认保留原图人物'
   for(const button of $('sets').children){
     button.disabled=!ready||!plates[button.dataset.set]
     button.setAttribute('aria-pressed',button.dataset.set===p.set?.id)

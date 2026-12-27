@@ -131,7 +131,7 @@ const portraitEngine=(()=>{
     }else await hands.reset()
     return run(hands,image,r=>r.multiHandLandmarks||[])
   }
-  async function scan(image,skipHands){
+  async function scan(image,skipHands,source){
     if(!detector){
       detector=new FaceDetection(config)
       detector.setOptions({model:'short',minDetectionConfidence:.65})
@@ -156,16 +156,18 @@ const portraitEngine=(()=>{
       if(mask&&faces.every(f=>mask.alpha[Math.floor(f.y*mask.h)*mask.w+Math.floor(f.x*mask.w)]>180)){
         let fingers=[]
         if(!skipHands)try{fingers=await detectHands(image)||[]}catch{}
-        return {faces,zones,mask:recoverSubject(pixels,mask,fingers,faces),fingers,profile:describeFrame(pixels,mask,faces),candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
+        const base=recoverSubject(pixels,mask,fingers,faces)
+        const refined=skipHands?null:await detailMask(source,{...base,raw:mask.alpha},faces)
+        return {faces,zones,mask:refined||base,fingers,profile:describeFrame(pixels,mask,faces),candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
       }
     }catch{ /* Face corrections still work if segmentation is unavailable. */ }
     return {faces,zones}
   }
-  return (image,skipHands=false)=>{
-    const pending=queue.then(()=>scan(image,skipHands))
+  return (image,skipHands=false,source=image)=>{
+    const pending=queue.then(()=>scan(image,skipHands,source))
     queue=pending.catch(()=>{})
     let timer
-    const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),40000)})
+    const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),65000)})
     return Promise.race([pending,timeout]).catch(()=>null).finally(()=>clearTimeout(timer))
   }
 })()
