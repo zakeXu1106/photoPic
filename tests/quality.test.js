@@ -58,3 +58,24 @@ test('hold large internal holes until filled without overwriting finger gaps',()
  const hand=Array.from({length:21},()=>({x:.45,y:.56}))
  assert.equal(reviewMatte(check([hand]),mask),'')
 })
+test('family audit recovers missing shoulder but protects gaps near fingertips',()=>{
+ const {alpha,mask,raw}=scene()
+ mask.hd=true
+ alpha[6040]=alpha[6060]=0
+ const hands=[Array(9).fill({x:.60,y:.60})]
+ inspectPortrait({data:new Uint8Array(40000).fill(220)},raw,mask,
+   [{x:.45,y:.35,w:.21,h:.21},{x:.6,y:.4,w:.18,h:.18}],hands)
+ assert.equal(alpha[6040],255)
+ assert.equal(alpha[6060],0)
+})
+test('bottom cuff recovery needs anchors and continuous person evidence',()=>{
+ const {alpha,mask,raw}=scene()
+ mask.hd=true
+ alpha.fill(255,9930,9970)
+ raw.alpha.fill(115,9930,9970)
+ raw.alpha[9960]=0
+ alpha[9940]=alpha[9960]=0
+ inspectPortrait({data:new Uint8Array(40000).fill(210)},raw,mask,[{x:.5,y:.35,w:.4,h:.4}],[])
+ assert.equal(alpha[9940],255)
+ assert.equal(alpha[9960],0)
+})

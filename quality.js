@@ -48,7 +48,7 @@ function inspectPortrait(image,raw,mask,faces,hands,brim){
   }
   // Audit negative space too. Only fill enclosed gaps supported by the
   // independent person mask, below the head, away from open finger gaps.
-  let restored=0
+  let restored=reconcileFamily(image,raw,mask,faces,hands,brim)
   if(faces.length===1){
     const f=faces[0]
     seen.fill(0)
@@ -104,3 +104,65 @@ function reviewMatte(audit,matte){
   return ''
 }
 if(typeof module!=='undefined')module.exports={inspectPortrait,reviewMatte}
+
+// Reconcile interior defects with the independent low-resolution person map.
+// Do not close open fingers, lace or the background between two faces.
+function reconcileFamily(image,raw,mask,faces,hands,brim){
+  if(!faces.length)return 0
+  const {alpha,w,h}=mask,d=image.data,W=raw.w,H=raw.h
+  const src=alpha.slice(),r=Math.max(2,Math.round(Math.min(W,H)*.018))
+  const large=faces.some(f=>f.w>.31)
+  const top=Math.min(...faces.map(f=>f.y+f.h*.32))
+  const tips=hands.flatMap(hand=>[4,8,12,16,20].map(i=>hand[i]).filter(Boolean))
+  const near=(u,v)=>tips.some(t=>Math.abs(u-t.x)<.035&&Math.abs(v-t.y)<.035)
+  const directions=[1,-1,W,-W,W+1,W-1,1-W,-1-W]
+  let restored=0
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x,u=(x+.5)/w,v=(y+.5)/h
+    const X=Math.floor(u*W),Y=Math.floor(v*H),j=Y*W+X,k=j*4
+    const prior=raw.alpha[j]
+    if(brim?.[j])continue
+    // On a fallback mask, avoid expanding a pale knit into a pale duvet.
+    if(!mask.hd&&mask.bg&&prior>0&&v>top&&src[i]>0&&prior<168&&d[k+1]>110&&
+       Math.abs(d[k]-d[k+2])<35&&!near(u,v)){
+      alpha[i]=Math.min(src[i],Math.max(0,(prior-92)*3))
+      continue
+    }
+    if(faces.length>1&&src[i]>0&&prior<125&&v>top&&
+       (u<.08||u>.92)&&d[k+1]>130&&Math.abs(d[k]-d[k+2])<44&&!near(u,v)){
+      alpha[i]=Math.min(src[i],Math.max(0,2*(prior-48)))
+      continue
+    }
+    if(!mask.hd||src[i]>=200||prior<234||near(u,v))continue
+    const face=faces.some(f=>f.w>.28&&Math.hypot((u-f.x)/f.w,(v-f.y)/f.h)<.87)
+    const fabric=v>top&&(large||faces.length>1)&&d[k]>95&&d[k+1]>60&&d[k]>=d[k+2]-12
+    if(!face&&!fabric)continue
+    const inset=src[i]>30&&fabric?Math.max(1,r>>2):r
+    if(X<inset||X>=W-inset||Y<inset||Y>=H-inset)continue
+    if(!directions.every(step=>raw.alpha[j+step*inset]>205))continue
+    alpha[i]=255
+    restored++
+  }
+  // A cuff can run off the bottom of a close portrait. Recover short
+  // notches only between opaque anchors with continuous fabric evidence.
+  if(mask.hd&&large){
+    for(let y=Math.floor(h*.96);y<h;y++){
+      let left=-1
+      for(let x=0;x<w;x++){
+        const i=y*w+x
+        if(alpha[i]>=220){
+          if(left>=0&&x-left>1&&x-left<w*.065){
+            alpha.fill(255,y*w+left+1,i)
+            restored+=x-left-1
+          }
+          left=x
+          continue
+        }
+        const u=(x+.5)/w,v=(y+.5)/h
+        const j=Math.floor(v*H)*W+Math.floor(u*W),k=j*4
+        if(raw.alpha[j]<64||brim?.[j]||near(u,v)||d[k+1]<135||Math.abs(d[k]-d[k+2])>45)left=-1
+      }
+    }
+  }
+  return restored
+}
