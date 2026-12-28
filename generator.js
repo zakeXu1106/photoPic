@@ -162,6 +162,10 @@ async function poseFor(p){
 }
 async function prepare(p){
   if(!p?.plan.profile||p.preparing)return false
+  if(p.plan.mask&&subjectLayers(p.plan,p.brush).issue){
+    notify('轮廓自查未通过，请先选择专业布景并修正轮廓')
+    return false
+  }
   p.preparing=true
   $('analysisText').textContent='正在分析姿态和留白…'
   await Promise.race([poseFor(p).catch(()=>{}),new Promise(r=>setTimeout(r,6000))])

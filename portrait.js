@@ -161,7 +161,8 @@ const portraitEngine=(()=>{
         if(!skipHands)try{fingers=await detectHands(image)||[]}catch{}
         const base=recoverSubject(pixels,mask,fingers,faces)
         const refined=skipHands?null:await detailMask(source,{...base,raw:mask.alpha},faces)
-        return {faces,zones,mask:refined||base,fingers,profile:describeFrame(pixels,mask,faces),candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
+        const audit=skipHands?null:inspectPortrait(pixels,mask,refined||base,faces,fingers,base.brim)
+        return {faces,zones,audit,mask:refined||base,fingers,profile:describeFrame(pixels,mask,faces),candidates:findClutter(pixels,faces,mask),softened:softenBackground(pixels,mask)}
       }
     }catch{ /* Face corrections still work if segmentation is unavailable. */ }
     return {faces,zones}

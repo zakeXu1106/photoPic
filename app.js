@@ -115,12 +115,12 @@ for(const [id,[name]] of Object.entries(collectionLooks)){
   $('libraryLooks').append(button)
 }
 const styles=['true','natural','cream','warm',...Object.keys(collectionLooks)]
-function settings({power,plan,style,protect,fill,clean,blur,patches,tune,set,brush}){
+function settings({power,plan,style,protect,fill,clean,blur,patches,tune,set,brush,repairPreview=false}){
   // Avoid copying the entire blurred layer for every worker tile by default.
-  const {mask,softened,candidates,...tone}=plan
+  const {mask,softened,candidates,audit,...tone}=plan
   if(clean||blur||tune.bg||collectionLooks[style])tone.mask=mask
   if(blur)tone.softened=softened
-  const scene=set&&mask&&composeSet(plan,set,brush)
+  const scene=set&&mask&&composeSet(plan,set,brush,repairPreview)
   return {power,plan:tone,style,protect,fill,clean,blur,patches,tune,scene}
 }
 const controls=['protect','fill','clean','blur']
@@ -219,8 +219,8 @@ async function paint(){
     if(active.style!=='true')actions.push(collectionLooks[active.style]?.[0]||{natural:'清透调色',warm:'暖色调',cream:'柔和反差'}[active.style])
     $('diagnosis').textContent=active.power?actions.join(' · ')||'光线均衡，保留原色':'已还原原图'
     if(active.patches.length)$('diagnosis').textContent=(active.power?$('diagnosis').textContent+' · ':'')+'清除杂物 '+active.patches.length+' 处'
-    if(active.set&&active.plan.mask)$('diagnosis').textContent=setName(active.set)+' · '+(active.power?'人像精修':'保留原图人物')
-    $('poster').disabled=!active.scanned||active.pending
+    if(active.set&&active.plan.mask)$('diagnosis').textContent=qualityIssue(active)||setName(active.set)+' · '+(active.power?'人像精修':'保留原图人物')
+    $('poster').disabled=!active.scanned||active.pending||!!qualityIssue(active)
     if($('modal').open&&!$('form').hidden)drawCard()
   }catch{
     $('diagnosis').textContent='预览失败，请重新点击一键精修'
@@ -551,6 +551,7 @@ $('share').onclick=()=>exportPhoto(true)
 async function exportPhoto(sharing){
   if(!active||importing)return
   const photo=active, options=settings(photo)
+  if(qualityIssue(photo))return notify(qualityIssue(photo))
   if(photo.set&&!options.scene)return notify('当前无法换景，请恢复原背景或更换照片')
   const format=$('format').value
   const button=$(sharing?'share':'save'), label=button.innerHTML
