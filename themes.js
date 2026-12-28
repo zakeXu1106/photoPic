@@ -107,7 +107,7 @@ function subjectLayers(plan,brush){
   soft.clearRect(0,0,w,h)
   soft.filter='blur('+Math.max(4,Math.min(w,h)*.023)+'px)'
   soft.drawImage(ctx.canvas,0,0)
-  const result={brush,matte,shadow:alphaMap(soft)}
+  const result={brush,matte,issue:reviewMatte(plan.audit,matte),shadow:alphaMap(soft)}
   masks.set(plan,result)
   return result
 }
@@ -117,7 +117,12 @@ function recommendSet(plan){
   if(f?.smile||plan.gains[2]<-5)return 'berry'
   return 'honey'
 }
-function composeSet(plan,set,brush){
+function qualityIssue(p){
+  if(!p?.set||!p.plan.mask)return ''
+  return subjectLayers(p.plan,p.brush).issue
+}
+function composeSet(plan,set,brush,repairPreview=false){
+  if(!repairPreview&&subjectLayers(plan,brush).issue)return null
   const plate=set.id==="creative"?newFrame(plan,set):plates[set.id]
   if(!plate)return null
   const {matte,shadow}=subjectLayers(plan,brush)
@@ -170,6 +175,13 @@ function themeControls(p){
   $('themeStatus').textContent=!p.scanned?'正在本机识别人物轮廓…':!ready?'未可靠分离人物，请换一张主体清晰的单人照':
     p.set&&!available?'布景尚未加载，请检查网络后刷新':
     p.set?setName(p.set)+' · '+(p.plan.mask.hd?'高清抠图 · ':p.demo?'':'基础抠图 · ')+(p.demo?'样片已手工修边':p.plan.fingers?.length?'已保护 '+p.plan.fingers.length+' 只手，请检查指尖':'未识别到手部，可点「修正轮廓」'):'适合俯拍平躺照 · 默认保留原图人物'
+  const issue=qualityIssue(p)
+  $('reviewRisk').hidden=!issue
+  $('proofSheet').disabled=!!issue
+  if(issue){
+    $('sceneSave').disabled=$('save').disabled=$('share').disabled=true
+    $('themeStatus').textContent='换景已暂停 · '+issue+'。请点「修正轮廓」擦除残留，或选择原背景。'
+  }
   for(const button of $('sets').children){
     button.disabled=!ready||!plates[button.dataset.set]
     button.setAttribute('aria-pressed',button.dataset.set===p.set?.id)
@@ -214,6 +226,7 @@ for(const [id,key] of [['setLight','light'],['setEdge','edge']]){
   $(id).onchange=()=>{active.dragging=false;saveProject()}
 }
 
+$('reviewRisk').onclick=()=>$('maskEdit').click()
 $('maskEdit').onclick=()=>{
   const p=active
   if(!p?.set||!p.plan.mask)return
@@ -228,10 +241,24 @@ $('maskEdit').onclick=()=>{
   let brush=p.brush||[], keep=true, draft=null
   function repaint(){
     const pixels=src.getContext('2d').getImageData(0,0,src.width,src.height)
-    ctx.putImageData(enhance(pixels,settings({...p,brush})),0,0)
+    ctx.putImageData(enhance(pixels,settings({...p,brush,repairPreview:true})),0,0)
     if($('seeHands').checked){
       ctx.globalAlpha=.6;ctx.drawImage(src,0,0);ctx.globalAlpha=1
     }
+    const {issue,matte}=subjectLayers(p.plan,brush)
+    if(issue){
+      const view=ctx.getImageData(0,0,src.width,src.height)
+      for(let y=0;y<src.height;y++)for(let x=0;x<src.width;x++){
+        const i=Math.floor(y*matte.h/src.height)*matte.w+Math.floor(x*matte.w/src.width)
+        if(!p.plan.audit.evidence[i]||matte.alpha[i]<120)continue
+        const k=4*(y*src.width+x)
+        view.data[k]=255
+        view.data[k+1]*=.42
+        view.data[k+2]*=.55
+      }
+      ctx.putImageData(view,0,0)
+      $('brushTip').textContent='红色为疑似残留。仅擦除确认属于背景的部分，避开衣服和手指。'
+    }else $('brushTip').textContent='未发现大块疑似残留，请核对手指和帽檐。'
     $('popMark').disabled=!brush.length
   }
   function mode(value){
@@ -239,6 +266,7 @@ $('maskEdit').onclick=()=>{
     $('retain').setAttribute('aria-pressed',value)
     $('cut').setAttribute('aria-pressed',!value)
   }
+  if(qualityIssue(p))mode(false)
   $('seeHands').onchange=repaint
   $('retain').onclick=()=>mode(true)
   $('cut').onclick=()=>mode(false)
