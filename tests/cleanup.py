@@ -7,6 +7,7 @@ with sync_playwright() as p:
     errors=[]
     t.on('pageerror',lambda error:errors.append(error))
     t.goto(os.getenv("PHOTO_URL","http://localhost:8090"))
+    t.click('#tryDemo')
     t.wait_for_function("active?.scanned")
     t.evaluate("""async ()=>{
       const c=document.createElement('canvas')

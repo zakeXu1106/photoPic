@@ -7,6 +7,8 @@ with sync_playwright() as p:
  errors=[]
  t.on('pageerror',lambda e:errors.append(str(e)))
  t.goto(os.getenv('PHOTO_URL','http://localhost:8090'))
+ t.click('#tryDemo')
+ t.check('#persist')
  t.wait_for_function('active?.plan.mask&&!drawing')
  for name in ['honey','moon','berry']:
   t.click('[data-set='+name+']')

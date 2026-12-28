@@ -9,6 +9,7 @@ with sync_playwright() as p:
     t.on('dialog',lambda d:d.accept())
     t.goto(os.getenv('PHOTO_URL','http://localhost:8090'))
     t.wait_for_function('active?.scanned&&!drawing')
+    t.check('#persist')
     t.set_input_files('#files',['demo.jpg','demo.jpg'])
     t.wait_for_function('photos.length===2&&active?.scanned&&!drawing')
     t.click('#air')

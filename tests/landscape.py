@@ -6,6 +6,7 @@ with sync_playwright() as p:
  t.on('pageerror',lambda e:print(e))
  t.route("**/vendor/*",lambda route:route.abort())
  t.goto(os.getenv('PHOTO_URL','http://localhost:8090'))
+ t.click('#tryDemo')
  t.wait_for_function('active?.scanned&&!drawing')
  t.evaluate("""async()=>{const c=document.createElement('canvas');c.width=900;c.height=600;const ctx=c.getContext('2d');ctx.fillStyle='#eeeedc';ctx.fillRect(0,0,900,600);ctx.fillStyle='red';ctx.fillRect(185,170,25,30);await load([new File([await new Promise(r=>c.toBlob(r))],'test.png')])}""")
  t.wait_for_function('active?.scanned&&!drawing')

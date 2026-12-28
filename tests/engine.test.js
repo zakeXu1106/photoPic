@@ -147,3 +147,19 @@ test('scene composite preserves the subject at zero retouch, matches tiled expor
   enhance(strip,{...opts,originY:40,fullHeight:100})
   assert.deepEqual(strip.data,result.data.slice(400*40,400*60))
 })
+
+test('native edge pass preserves solid foreground and matches strip boundaries with lighting',()=>{
+ const {image,options}=portrait()
+ const alpha=Uint8Array.from({length:2500},(_,i)=>i%50<Math.floor(i/50)?0:255)
+ const matte={w:50,h:50,alpha,hd:true}
+ const scene={matte,shadow:matte,edge:0,light:0,side:-1,flip:false,fitted:true,
+  lighting:{strength:15,exposure:4,warmth:3,flat:false},
+  plate:{width:1,height:1,data:Uint8ClampedArray.of(140,130,120,255)}}
+ const opts={...options,power:0,scene}
+ const full=enhance(structuredClone(image),opts)
+ const strip={width:100,height:22,data:image.data.slice(400*39,400*61)}
+ enhance(strip,{...opts,originY:39,fullHeight:100})
+ assert.deepEqual(strip.data.slice(400,-400),full.data.slice(400*40,400*60))
+ assert.deepEqual(full.data.slice(396,400),image.data.slice(396,400))
+ assert.equal(full.data[99*400+2],114)
+})

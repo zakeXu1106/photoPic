@@ -7,6 +7,7 @@ with sync_playwright() as p:
  errors=[]
  t.on('pageerror',lambda error: errors.append(error))
  t.goto('http://localhost:8090')
+ t.click('#tryDemo')
  t.wait_for_function("document.querySelector('#amount').value==='75%'",timeout=5000)
  for width in [320,375,390,430,768,1300]:
   t.set_viewport_size({'width':width,'height':844})

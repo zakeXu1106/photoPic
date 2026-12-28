@@ -155,7 +155,7 @@ for(const id of controls)$(id).onchange=()=>adjust({[id]:$(id).checked,power:act
 
 function processor(){
   let worker,lastPlate
-  try{worker=new Worker('worker.js')}catch{}
+  try{worker=new Worker('worker.js?v=studio2')}catch{}
   return {
     apply(image,options){
       if(!worker)return Promise.resolve(enhance(image,options))
@@ -259,7 +259,7 @@ async function select(photo){
   render()
   if(photo.scanned)return
   // Show the base edit immediately. Never attach a late result to a different photo.
-  photo.analysis??=portraitEngine(bitmap(image,512),photo.demo,original)
+  photo.analysis??=portraitEngine(bitmap(image,512),photo.demo,image)
   photo.analysis.then(result=>{
     if(!photos.includes(photo))return
     photo.failed=!result
@@ -294,7 +294,10 @@ function discard(){
   card.width=1440
   for(const input of $('form').querySelectorAll('input'))input.value=''
 }
+let startBackdrops
+const backdropsReady=new Promise(resolve=>{startBackdrops=resolve})
 async function load(list,project=null){
+  startBackdrops()
   if(importing)return
   importing=true
   $('upload').disabled=true
@@ -323,6 +326,12 @@ async function load(list,project=null){
       return
     }
     if(next.length){
+      if($('workspaceNav').hidden){
+        $('welcome').hidden=true
+        $('editor').hidden=false
+        $('workspaceNav').hidden=false
+        $('backEdit').textContent='继续精修 →'
+      }
       discard()
       photos=next
       $('clear').hidden=next[0].demo
@@ -583,7 +592,7 @@ function show(title,html=''){
   $('modal').showModal()
 }
 document.querySelector('.close').onclick=()=>$('modal').close()
-$('privacy').onclick=()=>show('照片留在你的设备上','照片在浏览器本地处理。选择云端生成并确认后，会向 Puter 及其绘图服务发送布景描述和你填写的文字，不发送照片、姓名或人脸关键点。请勿在描述中输入个人信息。主动分享时由系统将成片交给你选择的应用。默认在本机浏览器自动保存原图与编辑，可在导入前关闭。清除项目和删除相册副本需分别操作，共用设备上的其他使用者也能访问。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，支持原尺寸 PNG、高清 JPEG 和长边最多 1600 像素的分享小图，不保留拍摄元数据。')
+$('privacy').onclick=()=>show('照片留在你的设备上','照片在浏览器本地处理。选择云端生成并确认后，会向 Puter 及其绘图服务发送布景描述和你填写的文字，不发送照片、姓名或人脸关键点。请勿在描述中输入个人信息。主动分享时由系统将成片交给你选择的应用。首次使用默认关闭自动保存。勾选后，浏览器会记住偏好并在本机保存原图和编辑。清除项目和删除相册副本需分别操作，共用设备上的其他使用者也能访问。下载的副本由你管理，原图不会被覆盖。<br><br>原型支持一次导入 1–10 张，支持原尺寸 PNG、高清 JPEG 和长边最多 1600 像素的分享小图，不保留拍摄元数据。')
 function drawCard(){
   const ctx=card.getContext('2d')
   const green=$('layout').selectedIndex===1
@@ -641,4 +650,16 @@ async function processPhoto(photo,options,format,task,canvas,progress){
       progress(Math.floor((y+rows)*100/h))
     }
     if(ctx.isContextLost?.())throw new Error('画布失效')
+}
+
+$('dock').onclick=e=>{
+  const id=e.target.dataset.tool
+  if(!id)return
+  const target=$(id)
+  if(id==='upload')return target.click()
+  if(id==='lasso'&&!target.disabled)return target.click()
+  const preview=$('frame').parentElement
+  const y=target.getBoundingClientRect().top+scrollY-preview.offsetHeight-16
+  scrollTo(0,Math.max(0,y))
+
 }

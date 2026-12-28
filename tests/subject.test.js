@@ -34,3 +34,16 @@ test('connected white brim survives while isolated dots and a white wall stay ou
  data.fill(235)
  assert.equal(run().alpha[68*w+28],0)
 })
+test('repair a gap between two detected joints without filling neighbouring fingers',()=>{
+ const src=fs.readFileSync(require.resolve('../themes.js'),'utf8')
+ const points=Array.from({length:21},()=>({x:.5,y:.5}))
+ points[0]={x:.5,y:.8}
+ points[8]={x:.5,y:.1}
+ const strokes=[]
+ const ctx={save(){},restore(){},beginPath(){this.line=[]},lineTo(x,y){this.line.push(y)},stroke(){strokes.push(this.line)}}
+ const retain=vm.runInNewContext(src.slice(src.indexOf('function retainHand'),src.indexOf('function subjectLayers'))+';retainHand',
+  {sampleLayer:(m,x,y)=>Math.abs(y-.3)<.01?0:255})
+ retain(ctx,points,{w:100,h:100,hd:true})
+ assert.equal(strokes.length,1)
+ assert.equal(strokes[0].at(-1),10)
+})

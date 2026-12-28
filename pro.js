@@ -54,7 +54,7 @@ const professionalImages=professionalNames.map((name,i)=>{
   button.onclick=()=>selectStudio(i)
   img.onload=()=>{if(active?.scanned){themeControls(active);if(active.set?.pro===i)render()}}
   img.onerror=()=>button.textContent=name+' · 加载失败'
-  img.src='themes/pro'+i+'.jpg'
+  backdropsReady.then(()=>{img.src='themes/pro'+i+'.jpg'})
   return img
 })
 function professionalControls(p){

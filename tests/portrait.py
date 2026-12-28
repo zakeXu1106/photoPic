@@ -10,6 +10,7 @@ with sync_playwright() as p:
     page.on('request', lambda req: external.append(req.url) if
             req.method != 'GET' or not req.url.startswith(('http://localhost:8090/', 'blob:', 'data:')) else None)
     page.goto('http://localhost:8090')
+    page.click('#tryDemo')
     page.wait_for_function('active?.plan.mask && !drawing')
     assert page.evaluate('active.plan.faces.length') == 1
     assert page.evaluate("active.plan.zones.count === 1 && active.plan.zones.eyes.alpha.some(Boolean)")
@@ -72,6 +73,7 @@ with sync_playwright() as p:
     print('PASS: local models, protection, cleaning, undo, crop, JPEG, fallback download, simulated Web Share')
     page.route('**/vendor/*',lambda route:route.abort())
     page.reload()
+    page.click('#tryDemo')
     page.wait_for_function('active?.failed && !drawing')
     assert page.is_disabled('#clean') and page.is_enabled('#save')
     print('PASS: unavailable model fallback')

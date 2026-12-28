@@ -280,7 +280,40 @@ if(typeof module!=='undefined')module.exports={diagnose,enhance,measureFaces}
 
 // The subject is never warped. Sample only the set, in normalized full-frame
 // coordinates, so zoom crops, export strips and previews share the same matte.
+// Re-evaluate uncertain alpha at native resolution before retouching.
+// A one-row halo is already present on both sides of each export strip.
+function nativeEdges(image,options){
+  const m=options.scene?.matte
+  const {width:w,height:h,data:d}=image
+  const H=options.fullHeight||h
+  if(!m?.hd||w<=m.w||options.originX||options.fullWidth&&options.fullWidth!==w)return
+  const alpha=new Uint8Array(w*h)
+  for(let y=0;y<h;y++){
+    const v=(y+(options.originY||0)+.5)/H
+    for(let x=0;x<w;x++)alpha[y*w+x]=sampleLayer(m,(x+.5)/w,v)
+  }
+  const out=alpha.slice()
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x,a=alpha[i]
+    if(a<=48||a>=210)continue
+    let hi=i,lo=i
+    for(const j of [i-1,i+1,i-w,i+w,i-w-1,i+w+1,i-w+1,i+w-1]){
+      if(alpha[j]>alpha[hi])hi=j
+      if(alpha[j]<alpha[lo])lo=j
+    }
+    if(alpha[hi]-alpha[lo]<22)continue
+    let dot=0,norm=0
+    for(let c=0;c<3;c++){
+      const diff=d[4*hi+c]-d[4*lo+c]
+      dot+=diff*(d[4*i+c]-d[4*lo+c])
+      norm+=diff*diff
+    }
+    if(norm>960)out[i]=a+clamp((dot/norm-.5)*72,-34,34)
+  }
+  return out
+}
 function enhance(image,options){
+  const fine=nativeEdges(image,options)
   retouch(image,options)
   const {scene,originX=0,originY=0,fullWidth=image.width,fullHeight=image.height}=options
   if(!scene)return image
@@ -299,19 +332,23 @@ function enhance(image,options){
     const down=row<h-1?w*4:0
     for(let x=0;x<image.width;x++){
       const u=(originX+x+.5)/fullWidth
-      const t=clamp((sampleLayer(matte,u,v)+edge-68)/124,0,1)
+      const coverage=fine?fine[y*image.width+x]:sampleLayer(matte,u,v)
+      const t=clamp((coverage+edge-68)/124,0,1)
       if(t===1)continue
       const a=t*t*(3-2*t)
       const bx=clamp((crop+(flip?1-u:u)*(1-2*crop))*w-.5,0,w-1),col=Math.floor(bx),dx=bx-col
       const right=col<w-1?4:0
       const density=sampleLayer(shadow,clamp(u-side*.008,0,1),Math.max(0,v-.011))/255
-      const shade=1-.46*density*(matte.hd&&density>.7?1-.7*(1-a)*(density-.7)/.3:1)
+      const lighting=scene.lighting
+      const contact=lighting?sampleLayer(shadow,u,Math.max(0,v-.003))/255:0
+      const weight=lighting?.flat ? .09:.17*clamp((v-.52)*2.5,0,1)
+      const shade=1-weight*contact*(1-contact)*3-.40*density*(matte.hd&&density>.7?1-.7*(1-a)*(density-.7)/.3:1)
       const j=4*(row*w+col),i=4*(y*image.width+x)
       for(let c=0;c<3;c++){
         const k=j+c
         const top=d[k]+dx*(d[k+right]-d[k])
         const bottom=d[k+down]+dx*(d[k+down+right]-d[k+down])
-        const value=(top+dy*(bottom-top))*shade+light+side*(.5-u)*11
+        const value=(top+dy*(bottom-top))*shade+light+(lighting?.exposure||0)+side*(.5-u)*(lighting?.strength||11)+(1-c)*(lighting?.warmth||0)
         pixels[i+c]=pixels[i+c]*a+(1-a)*clamp(value,0,255)
       }
       pixels[i+3]=255
