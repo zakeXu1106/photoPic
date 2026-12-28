@@ -180,7 +180,7 @@ function themeControls(p){
   $('proofSheet').disabled=!!issue
   if(issue){
     $('sceneSave').disabled=$('save').disabled=$('share').disabled=true
-    $('themeStatus').textContent='换景已暂停 · '+issue+'。请点「修正轮廓」擦除残留，或选择原背景。'
+    $('themeStatus').textContent='换景已暂停 · '+issue+'。请点「查看标记并修正」，或选择原背景。'
   }
   for(const button of $('sets').children){
     button.disabled=!ready||!plates[button.dataset.set]
@@ -250,14 +250,15 @@ $('maskEdit').onclick=()=>{
       const view=ctx.getImageData(0,0,src.width,src.height)
       for(let y=0;y<src.height;y++)for(let x=0;x<src.width;x++){
         const i=Math.floor(y*matte.h/src.height)*matte.w+Math.floor(x*matte.w/src.width)
-        if(!p.plan.audit.evidence[i]||matte.alpha[i]<120)continue
+        const flag=p.plan.audit.evidence[i]
+        if(!flag||(flag===3?matte.alpha[i]>=140:matte.alpha[i]<120))continue
         const k=4*(y*src.width+x)
-        view.data[k]=255
-        view.data[k+1]*=.42
-        view.data[k+2]*=.55
+        view.data[k]=flag===3?30:255
+        view.data[k+1]=flag===3?210:view.data[k+1]*.42
+        view.data[k+2]=flag===3?180:view.data[k+2]*.55
       }
       ctx.putImageData(view,0,0)
-      $('brushTip').textContent='红色为疑似残留。仅擦除确认属于背景的部分，避开衣服和手指。'
+      $('brushTip').textContent='绿色为疑似缺口，用「保留人物」补回。红色为疑似残留，仅擦除确认属于背景的部分。'
     }else $('brushTip').textContent='未发现大块疑似残留，请核对手指和帽檐。'
     $('popMark').disabled=!brush.length
   }
@@ -266,7 +267,7 @@ $('maskEdit').onclick=()=>{
     $('retain').setAttribute('aria-pressed',value)
     $('cut').setAttribute('aria-pressed',!value)
   }
-  if(qualityIssue(p))mode(false)
+  if(qualityIssue(p))mode(qualityIssue(p).includes('缺口'))
   $('seeHands').onchange=repaint
   $('retain').onclick=()=>mode(true)
   $('cut').onclick=()=>mode(false)

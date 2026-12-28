@@ -21,8 +21,8 @@ section,article{min-width:0}
 #frame:focus-within{outline:2px solid var(--accent)}
 #split{position:absolute;top:0;bottom:0;width:2px;background:white;left:var(--pos)}
 #split span{position:absolute;top:80%;transform:translate(-50%,-50%);background:white;border-radius:50%;width:43px;text-align:center;font:26px/43px Arial;white-space:nowrap;box-shadow:0 2px 14px #3b231e26}
-small{position:absolute;top:18px;left:18px;background:#30231e69;color:white;padding:5px 13px;border-radius:22px}
-small+small{left:auto;right:18px}
+#frame>small{position:absolute;top:18px;left:18px;background:#30231e69;color:white;padding:5px 13px;border-radius:22px}
+#frame>small+small{left:auto;right:18px}
 .caption,.guide,#clear{color:#897b71;font-size:13px;margin:14px auto}
 .caption>*{flex:1}
 .caption span+span{text-align:center;white-space:nowrap}
@@ -175,7 +175,7 @@ summary{cursor:pointer;font-weight:bold}
 #zero{margin-left:auto}
 @media(min-width:801px){
 main{margin:22px auto;max-width:1440px;align-items:start;grid-template-columns:minmax(0,1fr) minmax(345px,395px);gap:28px}
-section{position:sticky;top:12px;background:#292524;color:#fff7ef;padding:18px;border-radius:22px}
+#editor>section{position:sticky;top:12px;background:#292524;color:#fff7ef;padding:18px;border-radius:22px}
 #frame{max-height:calc(100dvh - 268px);margin:auto;background:#292524;border-radius:12px}
 .caption,#hint,#editing button{color:#e3d9d0}
 #editing #detail{background:#514844;color:#fff7ef}
@@ -244,12 +244,12 @@ nav button{flex:1;padding:8px 0}
 #setTools input{flex:1;accent-color:var(--accent);height:28px}
 #setTools #sceneSave{background:#382d29;color:white;border-radius:20px;padding:10px 15px}
 @media(max-width:800px) and (min-height:600px){
-#editor section{position:sticky;top:0;background:#fffaf5;z-index:2;padding-block:4px;box-shadow:0 6px 10px #59301809}
+#editor>section{position:sticky;top:0;background:#fffaf5;z-index:2;padding-block:4px;box-shadow:0 6px 10px #59301809}
 #frame{max-height:32dvh}
 #hint{display:none}
-#editor section .caption{margin:5px auto}
-#editor section #thumbs:not(:empty){margin-bottom:0}
-#editor section #thumbs img{height:32px;width:32px}
+#editor>section .caption{margin:5px auto}
+#editor>section #thumbs:not(:empty){margin-bottom:0}
+#editor>section #thumbs img{height:32px;width:32px}
 #pickNext{margin:0 auto;padding:3px}
 html{scroll-padding-top:49dvh}
 }
@@ -315,4 +315,16 @@ html{scroll-padding-top:49dvh}
 #welcome .homeTools{display:flex;gap:6px}
 #welcome .homeTools button{border-radius:14px;background:#f6eae0;color:#69412f;font-size:14px;margin:2px 0}
 #editor>section #editing button,#editor>section .caption button,#editor>section #count{color:#f6e8dc}
-#editor>section #editing #detail{color:#8c331d}
+#editor>section #editing #detail{background:#ffeadf;color:#8c331d}
+#rail{display:none}
+@media(min-width:821px){
+ #editor article{height:calc(100dvh - 128px);min-height:380px;overflow-y:auto;scrollbar-gutter:stable;scroll-padding-block:72px 24px;padding-top:0}
+ #rail{display:flex;position:sticky;top:0;background:#fff;z-index:3;border-bottom:1px solid var(--line);padding:10px 0;gap:3px;margin-bottom:14px}
+ #rail button{flex:1;font-size:14px;min-height:38px;border-radius:10px;color:#69554b}
+ #rail button:hover,#rail button[aria-current=true]{background:#ffebe2;color:#993a22}
+ #rail button:last-child{background:#412f28;color:white}
+ #editor article button:focus-visible{outline:2px solid #c54c29;outline-offset:2px}
+ #proGrid button{border:1px solid var(--line)}
+ #editor #proGrid img{aspect-ratio:1}
+ #reviewRisk:not([hidden]){background:#ffebe2;color:#993a22;padding:10px;border-radius:10px}
+}

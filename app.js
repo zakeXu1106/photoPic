@@ -664,3 +664,21 @@ $('dock').onclick=e=>{
   scrollTo(0,Math.max(0,y))
 
 }
+
+const rail=$('rail'),panel=rail.parentElement
+const jumps=[...rail.children].map(button=>({button,target:$(button.dataset.jump)}))
+function highlightTool(){
+  if(!rail.offsetHeight)return
+  const top=rail.getBoundingClientRect().bottom+22
+  let current=jumps[0]
+  for(const item of jumps)if(item.target.getBoundingClientRect().top<=top)current=item
+  if(panel.scrollHeight-panel.scrollTop-panel.clientHeight<3)current=jumps.at(-1)
+  for(const item of jumps)item.button.setAttribute('aria-current',String(item===current))
+}
+panel.addEventListener('scroll',highlightTool,{passive:true})
+for(const {button,target} of jumps)button.onclick=()=>{
+  const offset=target.getBoundingClientRect().top-rail.getBoundingClientRect().bottom-14
+  panel.scrollTop=target.id==='upload'?0:panel.scrollTop+offset
+  highlightTool()
+}
+highlightTool()

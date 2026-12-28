@@ -46,17 +46,59 @@ function inspectPortrait(image,raw,mask,faces,hands,brim){
       evidence[i]=2
     }
   }
-  return {removed,evidence}
+  // Audit negative space too. Only fill enclosed gaps supported by the
+  // independent person mask, below the head, away from open finger gaps.
+  let restored=0
+  if(faces.length===1){
+    const f=faces[0]
+    seen.fill(0)
+    for(let i=0;i<n;i++){
+      if(seen[i]||alpha[i]>=155)continue
+      let count=1,open=false,solid=0,cloth=0,protectedGap=false
+      seen[i]=1;q[0]=i
+      for(let j=0;j<count;j++){
+        const p=q[j],x=p%w,y=Math.floor(p/w)
+        if(!x||x===w-1||!y||y===h-1)open=true
+        if(!open){
+          const k=index(p),d=image.data,t=4*k
+          if(y/h<f.y+.33*f.h||brim?.[k])protectedGap=true
+          if(raw.alpha[k]>205)solid++
+          if(d[t]>110&&d[t+1]>70&&d[t]>=d[t+2]-10&&d[t+1]>=d[t+2]-12)cloth++
+        }
+        for(const a of [p-1,p+1,p-w,p+w]){
+          if(a<0||a>=n||seen[a]||alpha[a]>=155||Math.abs(a%w-x)>1)continue
+          seen[a]=1;q[count++]=a
+        }
+      }
+      if(open||protectedGap||count<Math.max(5,n*.000025)||count>n*.05)continue
+      const nearTips=hands.some(hand=>[4,8,12,16,20].some(t=>{
+        const tip=hand[t]
+        if(!tip)return false
+        for(let j=0;j<count;j++)if(Math.abs(q[j]%w/w-tip.x)<.022&&Math.abs(Math.floor(q[j]/w)/h-tip.y)<.022)return true
+        return false
+      }))
+      if(nearTips)continue
+      if(solid>count*.82&&cloth>count*.65&&count<n*.018){
+        for(let j=0;j<count;j++)alpha[q[j]]=255
+        restored+=count
+      }else if(solid>count*.55&&count>n*.0008){
+        for(let j=0;j<count;j++)evidence[q[j]]=3
+      }
+    }
+  }
+  return {removed,restored,evidence}
 }
 function reviewMatte(audit,matte){
   if(!audit)return ''
   const {alpha,w,h}=matte
-  let fragments=0,extension=0
+  let fragments=0,extension=0,missing=0
   for(let i=0;i<alpha.length;i++){
+    if(audit.evidence[i]===3&&alpha[i]<140)missing++
     if(alpha[i]<120)continue
     if(audit.evidence[i]===1)fragments++
     if(audit.evidence[i]===2)extension++
   }
+  if(missing>w*h*.0006)return '衣物或手部疑似有缺口'
   if(fragments>w*h*.0015)return '人物外仍有较大碎片'
   if(extension>w*h*.012)return '头部或肩侧疑似保留了床品'
   return ''
