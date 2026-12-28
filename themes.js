@@ -96,6 +96,7 @@ function subjectLayers(plan,brush){
   soft.filter=plan.mask.hd?'blur(0.65px)':'blur(1.2px)'
   soft.drawImage(ctx.canvas,0,0)
   const matte=alphaMap(soft)
+  matte.hd=!!plan.mask.hd
   soft.clearRect(0,0,w,h)
   soft.filter='blur('+Math.max(4,Math.min(w,h)*.023)+'px)'
   soft.drawImage(ctx.canvas,0,0)
