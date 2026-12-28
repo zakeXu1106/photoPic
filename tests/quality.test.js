@@ -37,3 +37,24 @@ test('skip verified brim fabric even if the original segmentation missed it',()=
  const audit=inspectPortrait({data:new Uint8Array(40000).fill(220)},raw,mask,[{x:.5,y:.35,w:.3,h:.3}],[],brim)
  assert.equal(reviewMatte(audit,mask),'')
 })
+test('restore enclosed warm fabric and wrist gaps but leave an open arm gap and lace alone',()=>{
+ const {alpha,check}=scene()
+ for(let y=0;y<6;y++){
+   alpha.fill(0,6051+y*100,6060+y*100)
+   alpha.fill(0,7030+y*100,7040+y*100)
+   alpha.fill(0,2551+y*100,2560+y*100)
+ }
+ assert.equal(check().restored,54)
+ assert.equal(alpha[6254],255)
+ assert.equal(alpha[7234],0)
+ assert.equal(alpha[2754],0)
+})
+test('hold large internal holes until filled without overwriting finger gaps',()=>{
+ const {alpha,mask,check,raw}=scene()
+ for(let y=0;y<15;y++)alpha.fill(0,5040+y*100,5055+y*100)
+ const audit=check()
+ assert.match(reviewMatte(audit,mask),/缺口/)
+ assert.equal(reviewMatte(audit,raw),'')
+ const hand=Array.from({length:21},()=>({x:.45,y:.56}))
+ assert.equal(reviewMatte(check([hand]),mask),'')
+})
