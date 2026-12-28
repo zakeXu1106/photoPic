@@ -112,3 +112,26 @@ test('restore a strand leading into hair but reject isolated specks',()=>{
  assert.ok(base.alpha[160*21+80]>90)
  assert.equal(base.alpha[160*20+70],0)
 })
+test('trim bright bedding below a cuff at the frame edge only next to a gap',()=>{
+ const {image,base:{alpha}}=scene()
+ image.data.fill(220)
+ for(const x of [50,80]){
+   const i=115*160+x
+   image.data.fill(130,4*i,4*i+4)
+ }
+ detail.separateFabric(image,alpha)
+ assert.equal(alpha[119*160+50],0)
+ assert.equal(alpha[114*160+50],255)
+ assert.equal(alpha[119*160+80],255)
+})
+test('a short warm highlight gap survives, a green gap stays transparent',()=>{
+ const {image,base}=scene()
+ image.data.fill(80)
+ for(const x of [60,80]){
+   for(let y=16;y<26;y++)image.data.set([205,180,130,255],4*(160*y+x))
+   image.data.set(x===60?[105,90,70,255]:[45,90,40,255],4*(160*21+x))
+ }
+ detail.refineFlyaways(image,base.alpha,[{x:.5,y:.5,w:.5,h:.4}],base)
+ assert.ok(base.alpha[160*21+60]>=140)
+ assert.equal(base.alpha[160*21+80],0)
+})
