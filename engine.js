@@ -304,7 +304,8 @@ function enhance(image,options){
       const a=t*t*(3-2*t)
       const bx=clamp((crop+(flip?1-u:u)*(1-2*crop))*w-.5,0,w-1),col=Math.floor(bx),dx=bx-col
       const right=col<w-1?4:0
-      const shade=1-.46*sampleLayer(shadow,clamp(u-side*.008,0,1),Math.max(0,v-.011))/255
+      const density=sampleLayer(shadow,clamp(u-side*.008,0,1),Math.max(0,v-.011))/255
+      const shade=1-.46*density*(matte.hd&&density>.7?1-.7*(1-a)*(density-.7)/.3:1)
       const j=4*(row*w+col),i=4*(y*image.width+x)
       for(let c=0;c<3;c++){
         const k=j+c

@@ -245,6 +245,8 @@ function refineMatte(image,base,model,faces){
     }
   }
   trimSpill(image,alpha)
+  separateFabric(image,alpha)
+  toeSpill(image,alpha)
   const out=alpha.slice()
   for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
     const i=y*w+x,a=alpha[i]
@@ -258,6 +260,8 @@ function refineMatte(image,base,model,faces){
     }
     out[i]=Math.round(sum/total)
   }
+  cleanSlivers(image,out)
+  refineFlyaways(image,out,faces,base)
   return {w,h,alpha:out,hd:true,removed,disagreement:repaired/n}
 }
 
@@ -292,4 +296,169 @@ function detailMask(source,base,faces){
       matteWorker.postMessage({input,detail,base,faces},[input.data.buffer,detail.data.buffer])
     }catch{fail()}
   })
+}
+// Trace a contact shadow between two bright textiles. Require several
+// adjacent scan lines before moving the boundary away from the bedding.
+function separateFabric({width:w,height:h,data:d},alpha){
+  const range=Math.round(Math.min(w,h)*.055)
+  if(range<7)return
+  const pale=i=>Math.abs(d[4*i]-d[4*i+2])<26&&Math.abs(d[4*i]-d[4*i+1])<20
+  for(const step of [1,-1]){
+    const seams=new Int32Array(h)
+    for(let y=Math.floor(.63*h);y<h;y++){
+      const start=y*w+(step>0?0:w-1)
+      let x=0
+      while(x<w&&alpha[start+x*step]<130)x++
+      if(x<5||x>w*.46||x+range+6>=w)continue
+      const edge=start+x*step
+      if(!pale(edge)||!pale(edge-step)||d[4*(edge-step)+1]<145)continue
+      let best=42
+      for(let t=2;t<range;t++){
+        const i=edge+step*t
+        if(!pale(i)||alpha[i]<110)break
+        const dark=d[4*i+1]
+        if(dark>151||!pale(i+step*5))continue
+        const score=Math.min(d[4*(i-5*step)+1],d[4*(i+5*step)+1])-dark
+        if(score>best){best=score;seams[y]=i}
+      }
+    }
+    // Follow a fading seam only from a sustained run, tapering toward
+    // the model boundary when the shadow is no longer distinguishable.
+    const tracked=new Int32Array(h)
+    for(let y=2;y<h-2;y++){
+      if(!seams[y])continue
+      let neighbors=0
+      for(let j=-2;j<=2;j++)if(Math.abs(seams[y+j]-seams[y]-j*w)<10)neighbors++
+      if(neighbors>=3)tracked[y]=seams[y]%w+step
+    }
+    for(const dir of [-1,1]){
+      let run=0
+      for(let y=dir===1?0:h-1;y>=0&&y<h;y+=dir){
+        if(!tracked[y]){run=0;continue}
+        if(++run<5||tracked[y+dir])continue
+        const slope=(tracked[y]-tracked[y-4*dir])/4
+        if(Math.abs(slope)>2.5)continue
+        let x=tracked[y]
+        for(let j=1;j<range;j++){
+          const row=y+j*dir
+          if(row<0||row>=h||tracked[row])break
+          x+=slope
+          const u=Math.round(x-step*range*.65*(j/range)**2)
+          if(u<2||u>=w-2)break
+          tracked[row]=u
+        }
+        run=-range
+      }
+    }
+    // When the seam flattens under a cuff, follow it horizontally.
+    // Stop at an occlusion, a weak shadow or the end of the narrow band.
+    for(let y=2;y<h-6;y++){
+      if(!seams[y]||!tracked[y]||seams[y+1]||!seams[y-2])continue
+      const x=seams[y]%w
+      if((x-seams[y-2]%w)*step<2)continue
+      let row=y
+      for(let j=1;j<=range*2;j++){
+        const col=x+j*step
+        if(col<0||col>=w||row>=h-7)break
+        let best=0
+        for(let k=0;k<=2;k++){
+          const i=(row+k)*w+col
+          if(pale(i)&&d[4*i+1]<168&&(!best||d[4*i+1]<d[4*best+1]))best=i
+        }
+        if(!best||d[4*(best-4*w)+1]-d[4*best+1]<18)break
+        row=Math.floor(best/w)
+        let k=1
+        while(k<range&&row+k<h&&alpha[best+k*w]>70&&pale(best+k*w))k++
+        if(k===range||row+k>=h||alpha[best+k*w]>70)break
+        for(let t=0;t<k;t++)alpha[best+t*w]=0
+      }
+    }
+    for(let y=0;y<h;y++)if(tracked[y]){
+      const end=y*w+tracked[y]
+      for(let j=1;j<range+5;j++){
+        const i=end-j*step
+        if(Math.floor(i/w)!==y||(!pale(i)&&d[4*i+1]>120))break
+        alpha[i]=0
+      }
+    }
+  }
+}
+
+// Only follow thin ridges that run into the upper silhouette. The ridge
+// must contrast with both sides, so a flat patch of sky cannot spread.
+function refineFlyaways({width:w,height:h,data:d},alpha,faces,base){
+  if(faces.length!==1||base.brim?.reduce((n,v)=>n+v,0)>w*h*.06)return
+  const f=faces[0],size=f.w*w,r=Math.max(2,Math.round(size*.012))
+  const src=alpha.slice(),limit=Math.min(32,Math.round(size*.14))
+  const axes=[1,w,w-1,w+1]
+  for(let y=r+1;y<Math.min(h-r-1,h*(f.y-.41*f.h));y++){
+    for(let x=Math.max(r+1,Math.floor(f.x*w-size*1.24));x<Math.min(w-r-1,f.x*w+size*1.24);x++){
+      const i=y*w+x
+      if(src[i]>205)continue
+      const k=i*4,v=d[k+1]
+      if(d[k]+5<v||d[k+2]>d[k]+12)continue
+      for(const across of axes){
+        const delta=v-d[(i-across*r)*4+1],other=v-d[(i+across*r)*4+1]
+        const contrast=Math.min(Math.abs(delta),Math.abs(other))
+        if(delta*other<=0||contrast<24)continue
+        const along=across===1?w:across===w?1:across===w-1?w+1:w-1
+        if(Math.abs(v-d[4*(i-along)+1])+Math.abs(v-d[4*(i+along)+1])>contrast*1.6)continue
+        for(let j=1;j<=limit;j++){
+          const a=i+j*along,b=i-j*along
+          if((src[a]>175&&Math.abs(a%w-x)<=j)||(src[b]>175&&Math.abs(b%w-x)<=j)){
+            alpha[i]=Math.max(alpha[i],Math.min(138,88+contrast*.48))
+            break
+          }
+        }
+      }
+    }
+  }
+  // Suppress isolated ridge detections while retaining continuous strands.
+  const candidate=alpha.slice()
+  for(let i=w+1;i<candidate.length-w-1;i++){
+    if(candidate[i]<=src[i])continue
+    let support=0
+    for(const j of axes){
+      if(candidate[i-j]>90)support++
+      if(candidate[i+j]>90)support++
+    }
+    if(support<3)alpha[i]=Math.max(src[i],support===2?106:0)
+  }
+}
+
+// Discard disconnected slivers left below the subject by spill removal.
+function cleanSlivers({width:w,height:h},alpha){
+  const top=w*Math.floor(h*.62),seen=new Uint8Array(alpha.length-top)
+  const q=new Int32Array(seen.length)
+  for(let i=top;i<alpha.length;i++){
+    if(alpha[i]<75||seen[i-top])continue
+    let count=1,attached=false
+    q[0]=i;seen[i-top]=1
+    for(let j=0;j<count;j++){
+      const p=q[j]
+      if(p<top+w)attached=true
+      for(const k of [p-1,p+1,p-w,p+w,p-w-1,p-w+1,p+w-1,p+w+1]){
+        if(k<top||k>=alpha.length||Math.abs(k%w-p%w)>1||seen[k-top]||alpha[k]<75)continue
+        seen[k-top]=1;q[count++]=k
+      }
+    }
+    if(!attached&&count<w*h*.0015)for(let j=0;j<count;j++)alpha[q[j]]=0
+  }
+}
+
+// Remove a narrow band of backdrop colour only when the inner side
+// is warm skin and the outer side shares the pixel's saturated hue.
+function toeSpill({width:w,height:h,data:d},alpha){
+  const r=Math.max(3,Math.round(Math.min(w,h)*.009)),src=alpha.slice()
+  for(let y=Math.floor(h*.66);y<h-r;y++)for(let x=r;x<w-r;x++){
+    const i=y*w+x,k=4*i
+    if(!src[i]||d[k+2]>d[k]*.30||d[k+1]-d[k+2]<12)continue
+    for(const offset of [r,-r,w*r,-w*r,r*(w+1),r*(w-1),-r*(w+1),-r*(w-1)]){
+      const a=i+offset,b=i-offset
+      if(src[a]<225||src[b]>40)continue
+      if(d[4*a+2]<d[4*a]*.35||d[4*a]-d[4*a+1]<18||d[4*b+1]-d[4*b+2]<36)continue
+      alpha[i]=Math.min(src[i],Math.round(150*d[k+2]/d[k]))
+      break
+    }
+  }
 }
