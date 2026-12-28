@@ -1,6 +1,6 @@
 'use strict'
 const props=new Image()
-props.src='themes/props.png'
+backdropsReady.then(()=>{props.src='themes/props.png'})
 const boxes=[[16,3,400,418],[429,20,406,389],[839,50,411,357],[5,428,408,383],[418,451,420,327],[842,425,390,381],[0,849,438,368],[445,809,375,442],[837,828,413,410]]
 const cacheFrames=new WeakMap()
 function layoutFrame(plan,id,seed,limit=1360){
@@ -80,7 +80,7 @@ const stages={}
 for(const name of ['comic','twinkle']){
   const img=stages[name]=new Image()
   img.onload=()=>{if(active?.set?.stage&&active.set.idea===name)render()}
-  img.src='themes/'+name+'-stage.jpg'
+  backdropsReady.then(()=>{img.src='themes/'+name+'-stage.jpg'})
 }
 function stageFrame(plan,id,limit=1672){
   const {aspect,side}=plan.profile
@@ -328,7 +328,7 @@ for(const [idea,[label,color,,toys]] of Object.entries(concepts)){
   button.disabled=$('createSet').disabled
   button.dataset.idea=idea
   ctx.fillStyle=color;ctx.fillRect(0,0,216,130)
-  props.decode().then(()=>{
+  backdropsReady.then(()=>props.decode()).then(()=>{
     const box=boxes[toys[0]],scale=116/Math.max(box[2],box[3])
     ctx.drawImage(props,...box,108-box[2]*scale/2,65-box[3]*scale/2,box[2]*scale,box[3]*scale)
   }).catch(()=>{})

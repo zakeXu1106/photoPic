@@ -120,8 +120,15 @@ $('pack').onclick=async()=>{
   busy=true
   $('workspaceNav').inert=$('collection').inert=true
   const task=processor(), canvas=document.createElement('canvas')
-  const format=$('kind').value,files={},failed=[],basic=[]
+  const format=$('kind').value,parts=[],failed=[],basic=[]
+  let count=0
   try{
+    // Flush each file into immutable chunks instead of retaining every
+    // raw array plus a second contiguous copy of the whole archive.
+    const zip=new fflate.Zip((error,chunk)=>{
+      if(error)throw error
+      parts.push(new Blob([chunk]))
+    })
     for(const [i,photo] of chosen.entries()){
       const n=photos.indexOf(photo)+1
       const status='正在处理 '+(i+1)+' / '+chosen.length
@@ -131,12 +138,16 @@ $('pack').onclick=async()=>{
         if(photo.failed)basic.push(n)
         await processPhoto(photo,settings(photo),format,task,canvas,p=>$('progress').textContent=status+' · '+p+'%')
         const blob=await encode(canvas,format)
-        files['photoPic-'+String(n).padStart(2,'0')+(format==='png'?'.png':'.jpg')]=new Uint8Array(await blob.arrayBuffer())
+        const bytes=new Uint8Array(await blob.arrayBuffer())
+        const entry=new fflate.ZipPassThrough('photoPic-'+String(n).padStart(2,'0')+(format==='png'?'.png':'.jpg'))
+        zip.add(entry)
+        entry.push(bytes,true)
+        count++
       }catch{failed.push(n)}
       finally{canvas.width=0}
     }
-    const count=Object.keys(files).length
-    if(count)downloadBlob(new Blob([fflate.zipSync(files,{level:0})],{type:'application/zip'}),'photoPic-'+Date.now()+'.zip')
+    zip.end()
+    if(count)downloadBlob(new Blob(parts,{type:'application/zip'}),'photoPic-'+Date.now()+'.zip')
     $('progress').textContent='已打包 '+count+' 张'+(basic.length?' · 基础精修 '+basic.join('、'):'')+(failed.length?' · 失败 '+failed.join('、')+'，请单独重试':'')
   }catch{$('progress').textContent='打包失败，请减少张数或选择 JPEG 重试'}
   finally{

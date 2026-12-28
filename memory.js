@@ -74,7 +74,7 @@ async function openProject(project){
 }
 async function boot(){
   try{
-    $('persist').checked=localStorage.getItem('photoPic-save')!=='false'
+    $('persist').checked=localStorage.getItem('photoPic-save')==='true'
     db=await new Promise((resolve,reject)=>{
       const request=indexedDB.open('photoPicStudio',1)
       request.onupgradeneeded=()=>{
@@ -88,6 +88,28 @@ async function boot(){
   }catch{
     if(!db){$('persist').checked=false;$('persist').disabled=true}
   }
+  if(!active&&matchMedia('(pointer:coarse) and (max-width: 820px)').matches){
+    const first=$('rememberFirst')
+    first.checked=$('persist').checked
+    first.disabled=!db
+    first.onchange=()=>{
+      $('persist').checked=first.checked
+      $('persist').onchange()
+    }
+    $('welcome').hidden=false
+    $('editor').hidden=true
+    $('workspaceNav').hidden=true
+    $('startGuide').onclick=()=>$('tips').click()
+    $('startAlbum').onclick=()=>{
+      $('welcome').hidden=true
+      $('memory').hidden=false
+      $('backEdit').textContent='返回首页'
+      showMemory()
+    }
+    $('chooseFirst').onclick=()=>$('upload').click()
+    $('tryDemo').onclick=()=>load([null])
+    return
+  }
   await load([null])
   if(!db)$('saved').textContent='本机存储不可用，请下载成片'
 }
@@ -99,7 +121,7 @@ async function analyzePhoto(p){
     const image=new Image()
     image.src=p.url||p.thumb
     await image.decode()
-    p.analysis=portraitEngine(bitmap(image,512),p.demo,bitmap(image,1280))
+    p.analysis=portraitEngine(bitmap(image,512),p.demo,image)
   }
   const result=await p.analysis
   if(result)Object.assign(p.plan,result)
@@ -197,7 +219,11 @@ function albumForm(chosen){
 }
 $('toAlbum').onclick=()=>albumForm([active])
 $('batchAlbum').onclick=()=>albumForm(photos.filter(p=>p.picked))
-$('backEdit').onclick=()=>go('editor')
+$('backEdit').onclick=()=>{
+  if(active)return go('editor')
+  $('memory').hidden=true
+  $('welcome').hidden=false
+}
 async function showMemory(){
   const timeline=$('timeline'),projects=$('projects')
   timeline.replaceChildren()
@@ -205,7 +231,7 @@ async function showMemory(){
   if(!db){timeline.textContent='本机存储不可用';return}
   try{
     const entries=await read('album')
-    if(!entries.length)addEntry(timeline,'button','从精修页或批量交付加入第一张照片 →',()=>go('editor'))
+    if(!entries.length)addEntry(timeline,'button','从精修页或批量交付加入第一张照片 →',()=>$('backEdit').click())
     let month
     for(const entry of entries.sort((a,b)=>b.date.localeCompare(a.date)||b.time-a.time)){
       const {date,title,caption,thumb,id,w,h}=entry

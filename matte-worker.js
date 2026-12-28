@@ -1,5 +1,5 @@
 'use strict'
-importScripts('matting.js','vendor/ort.wasm.min.js')
+importScripts('matting.js?v=studio2','vendor/ort.wasm.min.js')
 ort.env.wasm.numThreads=1
 ort.env.wasm.wasmPaths=new URL('vendor/',self.location.href).href
 let model

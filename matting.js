@@ -273,13 +273,18 @@ function stopMatting(){
   matteWorker?.terminate()
   matteWorker=null
 }
-function detailMask(source,base,faces){
+async function detailMask(source,base,faces){
+  const low=navigator.deviceMemory&&navigator.deviceMemory<=2
+  const first=await mattePass(source,base,faces,low)
+  return first||await mattePass(source,base,faces,true)
+}
+function mattePass(source,base,faces,low){
   return new Promise(resolve=>{
     clearTimeout(matteIdle)
     const timer=setTimeout(fail,18000)
     function fail(){clearTimeout(timer);stopMatting();resolve(null)}
     try{
-      matteWorker??=new Worker('matte-worker.js')
+      matteWorker??=new Worker('matte-worker.js?v=studio2')
       matteWorker.onerror=fail
       matteWorker.onmessage=({data})=>{
         if(data?.error)return fail()
@@ -287,10 +292,10 @@ function detailMask(source,base,faces){
         matteIdle=setTimeout(stopMatting,45000)
         resolve(data)
       }
-      const low=navigator.deviceMemory&&navigator.deviceMemory<=2
-      const canvas=bitmap(source,low?896:1280)
+      const canvas=bitmap(source,low?896:1792)
       const detail=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
-      const scale=Math.min((low?512:768)/Math.max(canvas.width,canvas.height),512/Math.min(canvas.width,canvas.height))
+      const large=Math.max(canvas.width,canvas.height)>1280
+      const scale=Math.min((low?512:large?960:768)/Math.max(canvas.width,canvas.height),(low?384:large?640:512)/Math.min(canvas.width,canvas.height))
       const size=x=>Math.max(32,Math.round(x*scale/32)*32)
       const ctx=setCanvas(size(canvas.width),size(canvas.height))
       ctx.drawImage(canvas,0,0,ctx.canvas.width,ctx.canvas.height)

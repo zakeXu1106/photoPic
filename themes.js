@@ -48,7 +48,14 @@ function retainHand(ctx,points,mask){
   // A solid stroke over a reliable open hand used to paint the original
   // background back between fingers. Repair only missed joints.
   const supported=i=>sampleLayer(mask,points[i].x,points[i].y)>145
-  if(mask.hd&&points.every((_,i)=>supported(i)))return
+  // A joint can be intact on both ends of a missing finger segment.
+  function intact(i){
+    if(!supported(i))return false
+    if(!i||i%4===1)return true
+    const a=points[i-1],b=points[i]
+    return [.25,.5,.75].every(t=>sampleLayer(mask,a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t)>120)
+  }
+  if(mask.hd&&points.every((_,i)=>intact(i)))return
   const curled=[8,12,16,20].filter(i=>Math.hypot(xy[i][0]-xy[0][0],xy[i][1]-xy[0][1])<1.32*length).length>=3
   ctx.save()
   ctx.lineJoin=ctx.lineCap='round'
@@ -60,9 +67,9 @@ function retainHand(ctx,points,mask){
     ctx.lineWidth=Math.max(3,unit*width)
     ctx.stroke()
   }
-  trace([0,1,2,5,9,13,17],curled?.48:.32,true)
+  if(!mask.hd||![0,1,2,5,9,13,17].every(supported))trace([0,1,2,5,9,13,17],curled?.48:.32,true)
   for(const i of [1,5,9,13,17]){
-    if(mask.hd&&[i,i+1,i+2,i+3].every(supported))continue
+    if(mask.hd&&[i,i+1,i+2,i+3].every(intact))continue
     trace([i,i+1,i+2,i+3],curled?.38:i===1?.32:.235)
   }
   ctx.restore()
@@ -117,8 +124,21 @@ function composeSet(plan,set,brush){
   const {values,cols}=plan.lightMap
   let balance=0
   for(let i=0;i<values.length;i++)balance+=values[i]*(i%cols<cols/2?1:-1)
-  const side=balance>0?1:-1
-  if(set.id==='creative')return {plate,matte,shadow,flip:set.flip,side,light:set.light,edge:set.edge,fitted:true}
+  // Measure light on the subject only. Ignore the old backdrop.
+  let left=0,right=0,l=0,r=0
+  values.forEach((value,i)=>{
+    const u=(i%cols+.5)/cols,v=(Math.floor(i/cols)+.5)*cols/values.length
+    if(sampleLayer(matte,u,v)<210)return
+    if(u<.5){left+=value;l++}else{right+=value;r++}
+  })
+  const delta=l&&r?left/l-right/r:0
+  const side=(delta||balance)>0?1:-1
+  const lighting={strength:clamp(Math.abs(delta)*.42,4,24),
+    exposure:clamp((((left+right)/(l+r))||plan.mid)-150,-55,55)*.2,
+    warmth:clamp(((plan.gains?.[2]||0)-(plan.gains?.[0]||0))*.32,-6,6),
+    flat:!!plan.profile?.feet}
+
+  if(set.id==='creative')return {lighting,plate,matte,shadow,flip:set.flip,side,light:set.light,edge:set.edge,fitted:true}
   // Score how much of each arrangement would be hidden by this subject.
   // Place the main prop on the clearer side and slide it out of crowded edges.
   const targets={honey:[[.09,.25,2],[.9,.16,1]],moon:[[.09,.21,2],[.92,.36,1]],berry:[[.1,.13,2],[.92,.25,1]]}
@@ -133,8 +153,8 @@ function composeSet(plan,set,brush){
     }
     if(cost<best){best=cost;mirror=flipped;crop=inset}
   }
-  return {plate,matte,shadow,side,crop,edge:set.edge,flip:mirror!==set.flip,
-    light:set.light+clamp((plan.mid-150)*.19,-18,15)}
+  return {lighting,plate,matte,shadow,side,crop,edge:set.edge,flip:mirror!==set.flip,
+    light:set.light}
 }
 function themeControls(p){
   professionalControls(p)
@@ -149,7 +169,7 @@ function themeControls(p){
   $('sceneSave').disabled=!ready||!available
   $('themeStatus').textContent=!p.scanned?'正在本机识别人物轮廓…':!ready?'未可靠分离人物，请换一张主体清晰的单人照':
     p.set&&!available?'布景尚未加载，请检查网络后刷新':
-    p.set?setName(p.set)+' · '+(p.plan.mask.hd?'高清抠图 · ':p.demo?'':'基础抠图 · ')+(p.demo?'样片已手工修边':p.plan.fingers?.length?'已保护 '+p.plan.fingers.length+' 只手，请检查指尖':'未识别到手部，可点「补回手部与轮廓」'):'适合俯拍平躺照 · 默认保留原图人物'
+    p.set?setName(p.set)+' · '+(p.plan.mask.hd?'高清抠图 · ':p.demo?'':'基础抠图 · ')+(p.demo?'样片已手工修边':p.plan.fingers?.length?'已保护 '+p.plan.fingers.length+' 只手，请检查指尖':'未识别到手部，可点「修正轮廓」'):'适合俯拍平躺照 · 默认保留原图人物'
   for(const button of $('sets').children){
     button.disabled=!ready||!plates[button.dataset.set]
     button.setAttribute('aria-pressed',button.dataset.set===p.set?.id)
@@ -183,7 +203,7 @@ for(const [id,title] of Object.entries(sets)){
     }
   }
   pic.onerror=()=>button.textContent=title+' · 加载失败'
-  pic.src='themes/'+id+'.jpg'
+  backdropsReady.then(()=>{pic.src='themes/'+id+'.jpg'})
 }
 $('makePortrait').onclick=()=>chooseSet(recommendSet(active.plan))
 $('noSet').onclick=()=>adjust({set:null,power:active.power||active.set?.prior||0})

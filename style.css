@@ -281,3 +281,38 @@ html{scroll-padding-top:49dvh}
 #proGrid img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;margin-bottom:5px}
 #proGrid [aria-pressed=true]{outline:2px solid #bf533a}
 #proNote{display:block;margin-top:6px}
+
+#dock{display:none}
+#welcome{max-width:420px;margin:16px auto;padding:18px;text-align:center}
+#welcome img{width:100%;height:40dvh;object-fit:cover;object-position:50% 36%;border-radius:24px}
+#welcome h1{margin:20px auto 6px;font-size:26px}
+#welcome button,#welcome label,#welcome small{display:block;width:100%;margin:10px auto;min-height:44px}
+#welcome small{color:#775e52;font-size:13px}
+#welcome label{padding-top:12px}
+@media(max-width:820px){
+ #editor{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+ #editor #proStudio{position:static;box-shadow:none}
+ #editor>section{position:sticky;top:0;z-index:4;padding:6px 10px;border-radius:16px;background:#292524}
+ #editor #hint{display:none}
+ #editor #editing{margin:0}
+ #editor .caption{margin:0}
+ #editor button,header button,#editor select{min-height:44px}
+ #editor article{padding:14px;margin-top:10px}
+ #editor article>.tag,#editor article>h1,#editor article>p{display:none}
+ #dock{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;position:fixed;bottom:0;left:0;right:0;z-index:6;background:white;box-shadow:0 -4px 20px #37221012;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+ #dock button{font-size:15px;border-radius:14px;color:#50392d;background:#faf5ef}
+ #dock button:last-child{background:#a23f27;color:white}
+ #editor #proGrid,#editor #themeGrid{display:flex;overflow:auto;gap:10px;padding:4px;scroll-snap-type:x proximity}
+ #editor #proGrid button,#editor #themeGrid button{flex:0 0 32%;scroll-snap-align:start}
+ #notice{bottom:calc(84px + env(safe-area-inset-bottom))}
+ #editor :is(input,button,select,summary){scroll-margin-block:calc(32dvh + 126px) 88px}
+ @media(max-height:680px){#editor>section{position:relative}#editor #frame{max-height:40dvh}}
+}
+#welcome small{position:static;padding:0;background:transparent}
+#welcome h1,#welcome p{display:block}
+#welcome p{font-size:14px;color:#765b4e}
+#editor>section #editing button:disabled{color:#c7bdb8;opacity:.75}
+#welcome .homeTools{display:flex;gap:6px}
+#welcome .homeTools button{border-radius:14px;background:#f6eae0;color:#69412f;font-size:14px;margin:2px 0}
+#editor>section #editing button,#editor>section .caption button,#editor>section #count{color:#f6e8dc}
+#editor>section #editing #detail{color:#8c331d}
