@@ -301,8 +301,27 @@ function detailMask(source,base,faces){
 // adjacent scan lines before moving the boundary away from the bedding.
 function separateFabric({width:w,height:h,data:d},alpha){
   const range=Math.round(Math.min(w,h)*.055)
-  if(range<7)return
+  if(range<7||h<=range+5)return
   const pale=i=>Math.abs(d[4*i]-d[4*i+2])<26&&Math.abs(d[4*i]-d[4*i+1])<20
+  // Work back from exposed bedding at the frame edge. Only accept
+  // a continuous shadow terminating at an existing background gap.
+  for(const step of [1,-1]){
+    let run=0
+    for(let x=step>0?0:w-1;x>=0&&x<w;x+=step){
+      const bottom=(h-1)*w+x
+      if(alpha[bottom]<80){run=range;continue}
+      if(!run)continue
+      run--
+      let i=bottom
+      while(i>bottom-range*w&&pale(i)&&d[i*4+1]>174)i-=w
+      if(i===bottom||!pale(i)||d[4*(i-4*w)+1]<145||
+        d[4*Math.min(bottom,i+2*w)+1]-d[4*i+1]<35)continue
+      let nearGap=false
+      for(let j=1;j<range&&x-j*step>=0&&x-j*step<w;j++)
+        if(alpha[i-j*step]<65){nearGap=true;break}
+      if(nearGap)for(let k=i+w;k<=bottom;k+=w)alpha[k]=0
+    }
+  }
   for(const step of [1,-1]){
     const seams=new Int32Array(h)
     for(let y=Math.floor(.63*h);y<h;y++){
@@ -357,19 +376,22 @@ function separateFabric({width:w,height:h,data:d},alpha){
       const x=seams[y]%w
       if((x-seams[y-2]%w)*step<2)continue
       let row=y
-      for(let j=1;j<=range*2;j++){
+      for(let j=1;j<=range*3;j++){
         const col=x+j*step
-        if(col<0||col>=w||row>=h-7)break
+        if(col<0||col>=w||row>=h-2)break
         let best=0
-        for(let k=0;k<=2;k++){
+        for(let k=0;k<=2&&row+k<h;k++){
           const i=(row+k)*w+col
           if(pale(i)&&d[4*i+1]<168&&(!best||d[4*i+1]<d[4*best+1]))best=i
         }
-        if(!best||d[4*(best-4*w)+1]-d[4*best+1]<18)break
+        if(!best)break
+        const shadow=d[4*best+1]
+        const brightBelow=best+2*w<w*h&&d[4*(best+2*w)+1]>shadow+40
+        if(d[4*(best-4*w)+1]-shadow<18&&!brightBelow)break
         row=Math.floor(best/w)
         let k=1
         while(k<range&&row+k<h&&alpha[best+k*w]>70&&pale(best+k*w))k++
-        if(k===range||row+k>=h||alpha[best+k*w]>70)break
+        if(k===range||(row+k<h&&alpha[best+k*w]>70))break
         for(let t=0;t<k;t++)alpha[best+t*w]=0
       }
     }
@@ -400,16 +422,32 @@ function refineFlyaways({width:w,height:h,data:d},alpha,faces,base){
       for(const across of axes){
         const delta=v-d[(i-across*r)*4+1],other=v-d[(i+across*r)*4+1]
         const contrast=Math.min(Math.abs(delta),Math.abs(other))
-        if(delta*other<=0||contrast<24)continue
+        if(delta*other<=0||contrast<15)continue
         const along=across===1?w:across===w?1:across===w-1?w+1:w-1
         if(Math.abs(v-d[4*(i-along)+1])+Math.abs(v-d[4*(i+along)+1])>contrast*1.6)continue
         for(let j=1;j<=limit;j++){
           const a=i+j*along,b=i-j*along
           if((src[a]>175&&Math.abs(a%w-x)<=j)||(src[b]>175&&Math.abs(b%w-x)<=j)){
-            alpha[i]=Math.max(alpha[i],Math.min(138,88+contrast*.48))
+            alpha[i]=Math.max(alpha[i],delta>0?Math.min(207,134+contrast*.7):Math.min(134,80+contrast*.42))
             break
           }
         }
+      }
+    }
+  }
+  // Bridge short breaks only between two detected highlights. Require
+  // the original hair colour throughout the gap, without painting RGB.
+  const ridges=alpha.slice()
+  for(let i=4*w;i<alpha.length-4*w;i++){
+    if(ridges[i]<140||src[i]>=ridges[i]||i%w<4||i%w>=w-4)continue
+    for(const axis of axes){
+      for(let j=1;j<=4;j++){
+        const p=i+j*axis,k=p*4
+        if(ridges[p]>=140){
+          for(let t=1;t<j;t++)alpha[i+t*axis]=Math.max(alpha[i+t*axis],165)
+          break
+        }
+        if(d[k]<d[k+1]||d[k+1]<d[k+2]||d[k+1]<65||d[k]-d[k+2]<9)break
       }
     }
   }
@@ -422,7 +460,8 @@ function refineFlyaways({width:w,height:h,data:d},alpha,faces,base){
       if(candidate[i-j]>90)support++
       if(candidate[i+j]>90)support++
     }
-    if(support<3)alpha[i]=Math.max(src[i],support===2?106:0)
+    if(support<2)alpha[i]=src[i]
+    else if(support===2&&candidate[i]<124)alpha[i]=Math.max(src[i],106)
   }
 }
 
