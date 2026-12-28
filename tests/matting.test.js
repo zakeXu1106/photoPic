@@ -135,3 +135,16 @@ test('a short warm highlight gap survives, a green gap stays transparent',()=>{
  assert.ok(base.alpha[160*21+60]>=140)
  assert.equal(base.alpha[160*21+80],0)
 })
+const curls=vm.runInNewContext(fs.readFileSync(require.resolve('../matting.js'),'utf8')+';cleanCurlSpill')
+test('remove yellow in curls only with an exposed matching background',()=>{
+ const {image,base:{alpha}}=scene(),i=160*30+51
+ const faces=[{x:.5,y:.5,w:.4,h:.4}]
+ image.data.set([245,190,10,255],4*i)
+ image.data.set([40,32,15,255],4*(i+1))
+ curls(image,alpha,faces)
+ assert.equal(alpha[i],255)
+ image.data.set([245,190,10,255],4*(i-4))
+ curls(image,alpha,faces)
+ assert.equal(alpha[i],0)
+ assert.equal(alpha[i+1],255)
+})

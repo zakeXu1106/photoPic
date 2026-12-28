@@ -26,9 +26,20 @@ with sync_playwright() as pw:
   t.set_input_files('#files',file)
   t.wait_for_function('active!==window.prev&&active?.scanned&&!drawing')
   assert t.evaluate('active.plan.mask?.hd'),i
-  for pro in [2,1]:
-   t.locator('#proGrid button').nth(pro).click()
-   t.wait_for_function(f'active.set?.pro==={pro}&&!drawing')
+  for pro in (range(15) if os.getenv('ALL_TEMPLATES') else [2,1]):
+   if pro<6:
+    t.locator('#proGrid button').nth(pro).click()
+    t.wait_for_function(f'active.set?.pro==={pro}&&!drawing')
+   elif pro<9:
+    name=['honey','moon','berry'][pro-6]
+    t.click('[data-set='+name+']')
+    t.wait_for_function(f'active.set?.id==="{name}"&&!drawing')
+   else:
+    button=t.locator('#themeGrid button').nth(pro-9)
+    idea=button.get_attribute('data-idea')
+    button.click()
+    t.click('#variants button:first-child')
+    t.wait_for_function(f'active.set?.idea==="{idea}"&&!drawing')
    with t.expect_download() as d:t.click('#sceneSave')
    file_out=Path(f'/tmp/result{i}-{pro}.png')
    d.value.save_as(file_out)

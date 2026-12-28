@@ -262,6 +262,8 @@ function refineMatte(image,base,model,faces){
   }
   cleanSlivers(image,out)
   refineFlyaways(image,out,faces,base)
+  cleanCurlSpill(image,out,faces)
+  cleanSlivers(image,out,true)
   return {w,h,alpha:out,hd:true,removed,disagreement:repaired/n}
 }
 
@@ -466,8 +468,11 @@ function refineFlyaways({width:w,height:h,data:d},alpha,faces,base){
 }
 
 // Discard disconnected slivers left below the subject by spill removal.
-function cleanSlivers({width:w,height:h},alpha){
-  const top=w*Math.floor(h*.62),seen=new Uint8Array(alpha.length-top)
+function cleanSlivers({width:w,height:h,data},alpha,upper=false){
+  // Discard only tiny isolated coloured print above the shoulders.
+  // Preserve dark hair and pale lace even if disconnected.
+  if(upper)alpha=alpha.subarray(0,w*Math.floor(h*.55))
+  const top=upper?0:w*Math.floor(h*.62),seen=new Uint8Array(alpha.length-top)
   const q=new Int32Array(seen.length)
   for(let i=top;i<alpha.length;i++){
     if(alpha[i]<75||seen[i-top])continue
@@ -480,6 +485,15 @@ function cleanSlivers({width:w,height:h},alpha){
         if(k<top||k>=alpha.length||Math.abs(k%w-p%w)>1||seen[k-top]||alpha[k]<75)continue
         seen[k-top]=1;q[count++]=k
       }
+    }
+    if(upper){
+      if(count>Math.max(24,w*h*.00045))continue
+      let colour=0
+      for(let j=0;j<count;j++){
+        const k=q[j]*4
+        if(data[k]>75&&Math.abs(data[k]-data[k+2])>22)colour++
+      }
+      if(colour<count*.32)continue
     }
     if(!attached&&count<w*h*.0015)for(let j=0;j<count;j++)alpha[q[j]]=0
   }
@@ -498,6 +512,36 @@ function toeSpill({width:w,height:h,data:d},alpha){
       if(d[4*a+2]<d[4*a]*.35||d[4*a]-d[4*a+1]<18||d[4*b+1]-d[4*b+2]<36)continue
       alpha[i]=Math.min(src[i],Math.round(150*d[k+2]/d[k]))
       break
+    }
+  }
+}
+
+// A bright yellow backdrop can show through tiny gaps inside dark curls.
+// Require both nearby uncovered backdrop and a dark strand. Protect the
+// face and solid accessories, and keep partial coverage on mixed pixels.
+function cleanCurlSpill({width:w,height:h,data:d},alpha,faces){
+  if(faces.length!==1)return
+  const f=faces[0],r=Math.min(26,Math.round(f.w*w*.14))
+  if(!(r>=4))return
+  const src=alpha.slice()
+  const yellow=k=>d[k]>105&&d[k+1]>.64*d[k]&&d[k+1]<.95*d[k]&&d[k+2]<.27*d[k]
+  for(let y=1;y<Math.min(h-1,f.y*h);y++){
+    for(let x=Math.max(1,Math.floor((f.x-f.w)*w));x<Math.min(w-1,(f.x+f.w)*w);x++){
+      const i=y*w+x,k=4*i
+      if(!src[i]||!yellow(k)||Math.hypot((x/w-f.x)/f.w,(y/h-f.y)/f.h)<.51)continue
+      let dark=false,light=0
+      for(const step of [1,-1,w,-w,w+1,w-1,-w+1,-w-1]){
+        for(let j=1;j<=r;j++){
+          const p=i+j*step
+          if(p<0||p>=src.length||Math.abs(p%w-x)>j)break
+          if(j<=10&&d[4*p+1]<75&&src[p]>115)dark=true
+          if(src[p]<20&&yellow(4*p)){
+            light=Math.max(light,d[4*p+1])
+            break
+          }
+        }
+      }
+      if(dark&&light>135)alpha[i]=Math.round(src[i]*Math.max(0,1-d[k+1]/light))
     }
   }
 }
