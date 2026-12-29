@@ -49,6 +49,7 @@ function inspectPortrait(image,raw,mask,faces,hands,brim){
   // Audit negative space too. Only fill enclosed gaps supported by the
   // independent person mask, below the head, away from open finger gaps.
   let restored=reconcileFamily(image,raw,mask,faces,hands,brim)
+  restored+=recoverTorso(image,raw,mask,faces,hands,brim,seen,q)
   if(faces.length===1){
     const f=faces[0]
     seen.fill(0)
@@ -165,4 +166,60 @@ function reconcileFamily(image,raw,mask,faces,hands,brim){
     }
   }
   return restored
+}
+
+// A close portrait can fill the frame below the chin. Both segmenters
+// sometimes reject the same printed fabric. Check the surrounding silhouette
+// independently, including openings that run off the bottom of the photo.
+function recoverTorso(image,raw,mask,faces,hands,brim,seen,queue){
+  const face=faces.find(f=>f.w>=.30)
+  if(!face)return 0
+  const {w,h,alpha}=mask,W=raw.w,H=raw.h,d=image.data
+  const start=Math.floor(h*(face.y+.4*face.h))
+  const tips=hands.flatMap(hand=>[4,8,12,16,20].map(i=>hand[i]).filter(Boolean))
+  seen.fill(0)
+  let fixed=0
+  for(let y=start;y<h;y++){
+    let left=-1
+    let coverage=0
+    for(let x=0;x<w;x++)if(alpha[y*w+x]>=180)coverage++
+    if(coverage<w*.58)continue
+    for(let x=0;x<w;x++){
+      const i=y*w+x
+      if(alpha[i]<180)continue
+      if(left>=0&&x-left<w*.24){
+        for(let a=left+1;a<x;a++)seen[y*w+a]=1
+      }
+      left=x
+    }
+  }
+  for(let i=start*w;i<w*h;i++){
+    if(seen[i]!==1)continue
+    let count=1,cloth=0,unsafe=false,bottom=false
+    queue[0]=i
+    seen[i]=2
+    for(let j=0;j<count;j++){
+      const p=queue[j],x=p%w,y=Math.floor(p/w),u=(x+.5)/w,v=(y+.5)/h
+      const k=Math.floor(v*H)*W+Math.floor(u*W),t=k*4
+      if(y===h-1)bottom=true
+      if(y===start||brim?.[k])unsafe=true
+      if(d[t]>108&&d[t+1]>72&&d[t]>=d[t+2]-10&&d[t]-d[t+2]<115)cloth++
+      for(const a of [p-1,p+1,p-w,p+w]){
+        if(a>=w*h)continue
+        if(seen[a]===1){seen[a]=2;queue[count++]=a}
+        else if(!seen[a]&&alpha[a]<180)unsafe=true
+      }
+    }
+    if(unsafe||count>w*h*.035||cloth<count*.78)continue
+    if(bottom&&count>w*h*.009)continue
+    for(let j=0;j<count;j++){
+      const p=queue[j],x=p%w,y=Math.floor(p/w)
+      // Preserve actual gaps near fingertips without discarding the entire component.
+      if(tips.some(t=>Math.hypot(x/w-t.x,y/h-t.y)<.023))continue
+      if(bottom&&(x<w*.09||x>w*.91))continue
+      alpha[p]=255
+      fixed++
+    }
+  }
+  return fixed
 }
