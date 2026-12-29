@@ -79,3 +79,20 @@ test('bottom cuff recovery needs anchors and continuous person evidence',()=>{
  assert.equal(alpha[9940],255)
  assert.equal(alpha[9960],0)
 })
+test('close portrait: repair shared segmentation failures beside fingers and at the bottom',()=>{
+ for(const hd of [false,true]){
+  const {alpha,raw,mask}=scene()
+  mask.hd=hd
+  for(let y=45;y<100;y++)alpha.fill(255,y*100+3,y*100+97)
+  for(let y=60;y<73;y++)alpha.fill(0,y*100+60,y*100+80)
+  for(let y=93;y<100;y++)alpha.fill(0,y*100+24,y*100+32)
+  for(let y=70;y<76;y++)alpha.fill(0,y*100,y*100+18)
+  raw.alpha.set(alpha)
+  const hand=Array(9).fill({x:.61,y:.65})
+  inspectPortrait({data:new Uint8Array(40000).fill(210)},raw,mask,[{x:.5,y:.3,w:.42,h:.35}],[hand])
+  assert.equal(alpha[6576],255)
+  assert.equal(alpha[6561],0)
+  assert.equal(alpha[9928],255)
+  assert.equal(alpha[7212],0)
+ }
+})
