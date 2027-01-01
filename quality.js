@@ -50,6 +50,7 @@ function inspectPortrait(image,raw,mask,faces,hands,brim){
   // independent person mask, below the head, away from open finger gaps.
   let restored=reconcileFamily(image,raw,mask,faces,hands,brim)
   restored+=recoverTorso(image,raw,mask,faces,hands,brim,seen,q)
+  restored+=recoverCloseEdges(image,raw,mask,faces,brim)
   if(faces.length===1){
     const f=faces[0]
     seen.fill(0)
@@ -222,4 +223,46 @@ function recoverTorso(image,raw,mask,faces,hands,brim,seen,queue){
     }
   }
   return fixed
+}
+
+// A crop may end inside a sleeve. Look outward from opaque pixels, stopping
+// at the first colour boundary. Never extend into a flat, unbounded backdrop.
+function recoverCloseEdges(image,raw,mask,faces,brim){
+  if(faces.length!==1||faces[0].w<.38)return 0
+  const f=faces[0],{w,h,alpha}=mask,W=raw.w,H=raw.h,d=image.data
+  const diff=(a,b)=>Math.max(...[0,1,2].map(c=>Math.abs(d[a+c]-d[b+c])))
+  let restored=0
+  for(let y=0;y<h;y++){
+    const v=(y+.5)/h,row=Math.floor(v*H)*W
+    const head=v>f.y-f.h*1.04&&v<f.y+.25*f.h
+    if(!head&&v<f.y+.4*f.h)continue
+    const at=x=>row+Math.floor((x+.5)*W/w)
+    for(const dir of [-1,1]){
+      const edge=dir<0?0:w-1
+      let x=edge
+      const limit=head?w*.055:w*.034
+      while(x>=0&&x<w&&alpha[y*w+x]<218)x-=dir
+      if(x<=1||x>=w-2||(!head&&Math.abs(edge-x)>limit))continue
+      const u=x/w
+      if(head&&((u-f.x)*dir<.24*f.w||Math.abs(u-f.x)>.76*f.w))continue
+      const ref=4*at(x-dir*2)
+      if(d[ref]<82||d[ref]-d[ref+2]<15||d[ref]<d[ref+1])continue
+      let n=0
+      for(let a=x+dir;a>=0&&a<w&&n<limit;a+=dir){
+        if(brim?.[at(a)]||diff(ref,4*at(a))>23||diff(4*at(a-dir),4*at(a))>13)break
+        n++
+      }
+      if(!n)continue
+      const end=x+dir*n
+      if(head){
+        if(end===edge||diff(ref,4*at(end+dir))<24)continue
+      }else if(end!==edge)continue
+      for(let j=1;j<=n;j++){
+        const p=y*w+x+dir*j
+        if(alpha[p]<180)restored++
+        alpha[p]=Math.max(alpha[p],head&&j===n?185:255)
+      }
+    }
+  }
+  return restored
 }

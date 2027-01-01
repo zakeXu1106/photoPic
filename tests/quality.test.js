@@ -96,3 +96,20 @@ test('close portrait: repair shared segmentation failures beside fingers and at 
   assert.equal(alpha[7212],0)
  }
 })
+test('close-up: recover clipped temples and cropped sleeves, stop at actual backdrop',()=>{
+ const w=200,h=200,alpha=new Uint8Array(w*h),data=new Uint8Array(w*h*4)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=y*w+x
+   const fg=y<110?x>=45&&x<155:y<165
+   data.set(fg?[184,123,98,255]:[54,89,126,255],4*i)
+   if(y<110?x>=50&&x<150:x>=4&&x<196)alpha[i]=255
+ }
+ const raw={w,h,alpha:alpha.slice()}
+ inspectPortrait({data},raw,{w,h,alpha},[{x:.5,y:.4,w:.5,h:.4}],[])
+ for(const x of [45,49,150,154])assert.ok(alpha[60*w+x]>=180)
+ for(const x of [44,155])assert.equal(alpha[60*w+x],0)
+ for(const x of [0,199]){
+   assert.equal(alpha[140*w+x],255)
+   assert.equal(alpha[180*w+x],0)
+ }
+})
