@@ -155,7 +155,7 @@ for(const id of controls)$(id).onchange=()=>adjust({[id]:$(id).checked,power:act
 
 function processor(){
   let worker,lastPlate
-  try{worker=new Worker('worker.js?v=studio2')}catch{}
+  try{worker=new Worker('worker.js?v=check6')}catch{}
   return {
     apply(image,options){
       if(!worker)return Promise.resolve(enhance(image,options))

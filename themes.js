@@ -138,11 +138,15 @@ function composeSet(plan,set,brush,repairPreview=false){
   })
   const delta=l&&r?left/l-right/r:0
   const side=(delta||balance)>0?1:-1
-  const lighting={strength:clamp(Math.abs(delta)*.42,4,24),
+  const lighting={close:!!plan.profile?.close,strength:clamp(Math.abs(delta)*.42,4,24),
     exposure:clamp((((left+right)/(l+r))||plan.mid)-150,-55,55)*.2,
     warmth:clamp(((plan.gains?.[2]||0)-(plan.gains?.[0]||0))*.32,-6,6),
     flat:!!plan.profile?.feet}
 
+  if(lighting.close&&set.id==="moon"){
+    const moon=closeMoon(plate,matte)
+    return {lighting,plate:moon.plate,matte,shadow,side,edge:set.edge,flip:moon.flip!==set.flip,light:set.light}
+  }
   if(set.id==='creative')return {lighting,plate,matte,shadow,flip:set.flip,side,light:set.light,edge:set.edge,fitted:true}
   // Score how much of each arrangement would be hidden by this subject.
   // Place the main prop on the clearer side and slide it out of crowded edges.
@@ -311,4 +315,37 @@ function setName(set){
   if(set.pro!=null)return professionalNames[set.pro]
   if(set.id!=='creative')return sets[set.id]
   return (set.frame?'云端 · ':'本机 · ')+concepts[set.idea][0]
+}
+
+// Scale the moon into the free margin of close portraits. The lower textile
+// provides a continuous backing when the opposite props would touch the face.
+const moonFrames=new WeakMap()
+function closeMoon(plate,matte){
+  if(moonFrames.has(matte))return moonFrames.get(matte)
+  const w=plate.width,h=plate.height,src=setCanvas(w,h),ctx=setCanvas(w,h)
+  src.putImageData(plate,0,0)
+  ctx.drawImage(src.canvas,0,h*.58,w,h*.42,0,0,w,h)
+  let best={size:0,flip:false}
+  for(const flip of [false,true]){
+    for(let s=.94;s>.36;s-=.05){
+      let clear=true
+      for(let x=0;x<=.28&&clear;x+=.02)for(let y=0;y<=.5;y+=.025){
+        if(sampleLayer(matte,flip?1-x*s:x*s,y*s*Math.min(1,matte.w/matte.h))>70){clear=false;break}
+      }
+      if(clear&&s>best.size){best={size:s,flip};break}
+    }
+  }
+  const s=best.size||.36
+  const patch=setCanvas(w,h)
+  patch.drawImage(src.canvas,0,0)
+  patch.globalCompositeOperation='destination-in'
+  for(const [x,y] of [[w*.52,0],[0,h*.75]]){
+    const fade=patch.createLinearGradient(0,0,x,y)
+    fade.addColorStop(.68,'black');fade.addColorStop(1,'transparent')
+    patch.fillStyle=fade;patch.fillRect(0,0,w,h)
+  }
+  ctx.drawImage(patch.canvas,0,0,w*s,h*s)
+  const result={plate:ctx.getImageData(0,0,w,h),flip:best.flip}
+  moonFrames.set(matte,result)
+  return result
 }

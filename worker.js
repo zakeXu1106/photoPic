@@ -1,4 +1,4 @@
-importScripts('cleanup.js','engine.js?v=studio2')
+importScripts('cleanup.js','engine.js?v=check6')
 let plate
 onmessage=({data:{image,settings}})=>{
   if(settings.scene){

@@ -51,6 +51,7 @@ function inspectPortrait(image,raw,mask,faces,hands,brim){
   let restored=reconcileFamily(image,raw,mask,faces,hands,brim)
   restored+=recoverTorso(image,raw,mask,faces,hands,brim,seen,q)
   restored+=recoverCloseEdges(image,raw,mask,faces,brim)
+  restored+=bridgeCloseNotches(image,raw,mask,faces,brim)
   if(faces.length===1){
     const f=faces[0]
     seen.fill(0)
@@ -265,4 +266,42 @@ function recoverCloseEdges(image,raw,mask,faces,brim){
     }
   }
   return restored
+}
+
+// Adjacent scan lines must agree before extending the silhouette across a
+// short dropout. Interpolate between two real edges, never across open space.
+function bridgeCloseNotches(image,raw,{w,h,alpha},faces,brim){
+  if(faces.length!==1||faces[0].w<.38)return 0
+  const f=faces[0],d=image.data
+  const radius=Math.max(3,Math.round(Math.min(w,h)*.024))
+  const sample=(x,y)=>Math.floor(y*raw.h/h)*raw.w+Math.floor(x*raw.w/w)
+  let fixed=0
+  for(const sign of [1,-1]){
+    const pos=x=>sign===1?x:w-1-x
+    const edge=new Int32Array(h)
+    for(let y=0;y<h;y++){
+      let x=0
+      while(x<w&&alpha[y*w+pos(x)]<160)x++
+      edge[y]=x
+    }
+    for(let y=1;y<h-1;y++){
+      const x=edge[y],u=pos(x)/w,v=y/h
+      const head=v>f.y-f.h*1.12&&v<f.y+f.h*.26&&Math.abs(u-f.x)<f.w*.8
+      if(x<2||x>=w-2||(!head&&(x>w*.04||v<f.y+.4*f.h)))continue
+      let a=y-1,b=y+1
+      while(a>0&&y-a<radius&&edge[a]>=x-1)a--
+      while(b<h-1&&b-y<radius&&edge[b]>=x-1)b++
+      if(b-a>radius||Math.max(edge[a],edge[b])>=x-1||Math.abs(edge[a]-edge[b])>radius*.55)continue
+      const target=Math.round((edge[a]*(b-y)+edge[b]*(y-a))/(b-a))
+      if(x-target>w*.04)continue
+      const ref=4*sample(pos(x+1),y)
+      for(let j=x-1;j>=target;j--){
+        const k=sample(pos(j),y),p=y*w+pos(j)
+        if(brim?.[k]||[0,1,2].some(c=>Math.abs(d[4*k+c]-d[ref+c])>34))break
+        if(alpha[p]<160)fixed++
+        alpha[p]=Math.max(alpha[p],j===target&&j>0?184:255)
+      }
+    }
+  }
+  return fixed
 }

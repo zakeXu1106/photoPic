@@ -342,7 +342,7 @@ function enhance(image,options){
       const lighting=scene.lighting
       const contact=lighting?sampleLayer(shadow,u,Math.max(0,v-.003))/255:0
       const weight=lighting?.flat ? .09:.17*clamp((v-.52)*2.5,0,1)
-      const shade=1-weight*contact*(1-contact)*3-.40*density*(matte.hd&&density>.7?1-.7*(1-a)*(density-.7)/.3:1)
+      const shade=1-weight*contact*(1-contact)*3-(lighting?.close ? .12 : .40)*density*(matte.hd&&density>.7?1-.7*(1-a)*(density-.7)/.3:1)
       const j=4*(row*w+col),i=4*(y*image.width+x)
       for(let c=0;c<3;c++){
         const k=j+c
