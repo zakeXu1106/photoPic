@@ -113,3 +113,20 @@ test('close-up: recover clipped temples and cropped sleeves, stop at actual back
    assert.equal(alpha[180*w+x],0)
  }
 })
+test('bridge short temple and sleeve dropouts but respect a contrasting background',()=>{
+ const w=500,h=600,alpha=new Uint8Array(w*h),data=new Uint8Array(w*h*4)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const left=y<340?100:0
+   const hole=(y>=85&&y<90||y>=410&&y<418||y>=500&&y<506)&&x<left+10
+   const i=y*w+x
+   data.set(x<left||y>=500&&y<506&&x<10?[81,91,149,255]:[182,130,115,255],4*i)
+   if(!hole&&x>=left&&x<400)alpha[i]=255
+   if(hole)data[4*i]+=20
+ }
+ const raw={w,h,alpha:alpha.slice()}
+ inspectPortrait({data},raw,{w,h,alpha},[{x:.5,y:.35,w:.6,h:.45}],[])
+ assert.equal(alpha[86*w+103],255)
+ assert.equal(alpha[86*w+99],0)
+ assert.equal(alpha[415*w],255)
+ assert.equal(alpha[503*w],0)
+})
