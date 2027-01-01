@@ -26,7 +26,10 @@ function layoutFrame(plan,id,seed,limit=1360){
   ctx.fillStyle=accent
   const line=unit*(.04+rand()*.04)
   ctx.beginPath()
-  if(id==='comic'||id==='bus'){
+  if(profile.close){
+    ctx.globalAlpha=.12
+    ctx.fillRect(0,0,w,h)
+  }else if(id==='comic'||id==='bus'){
     ctx.roundRect(-.09*w,-.1*h,.4*w,.49*h,line)
     ctx.fill()
     ctx.fillRect(0,h*.92,w,h*.08)
@@ -42,17 +45,18 @@ function layoutFrame(plan,id,seed,limit=1360){
     let best=-Infinity,chosen
     const toy=toys[i]
     for(let k=0;k<60;k++){
-      const size=unit*(i===0?(profile.close ? .22 : .35):.19)*(.68+rand()*.42)
+      const size=unit*(i===0?(profile.close ? .16 : .35):.19)*(.68+rand()*.42)
       const x=(rand()<(left ? .76 : .24)?0:w)
       const cx=x===0?size*(.53+rand()*.32):w-size*(.53+rand()*.32)
       const cy=clamp(h*(.05+rand()*.84),size*.51,h-size*.51)
+      if(profile.close&&[-.62,0,.62].some(a=>[-.62,0,.62].some(b=>sampleLayer(mask,(cx+a*size)/w,(cy+b*size)/h)>40)))continue
       let score=rand()*.35+(i===0&&((cx<w/2)===left) ? .36 : 0)-Math.abs(cy/h-(i?.6:.2))
       for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)
         score-=sampleLayer(mask,(cx+a*size*.2)/w,(cy+b*size*.2)/h)/1750
       if(used.some(p=>Math.hypot(p.cx-cx,p.cy-cy)<.62*(size+p.size)))score-=5
       if(score>best){chosen={cx,cy,size};best=score}
     }
-    if(best<-.9&&i)continue
+    if(!chosen||best<-.9&&i)continue
     const {cx,cy,size}=chosen
     used.push(chosen)
     const box=boxes[toy],scale=size/Math.max(box[2],box[3])
@@ -64,6 +68,7 @@ function layoutFrame(plan,id,seed,limit=1360){
   }
   for(let i=0;i<15;i++){
     const x=w*rand(),y=h*rand(),r=unit*(.006+rand()*.016)
+    if(profile.close&&[-1,1].some(a=>[-1,1].some(b=>sampleLayer(mask,(x+a*r*2)/w,(y+b*r*2)/h)>40)))continue
     if(used.some(p=>Math.hypot(p.cx-x,p.cy-y)<p.size*.59))continue
     ctx.fillStyle=rand()>.45?'#fff8dbbf':'#ffcc42'
     ctx.beginPath()
